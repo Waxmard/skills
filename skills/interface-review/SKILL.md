@@ -86,7 +86,7 @@ Review at most five consumers, ordered by [the rule in Scope resolution](scope-r
 
 Regressions are invisible in the post-change state. Read the `-` side of every hunk against [Removed signals](removed-signals.md).
 
-A signal is a lead, not a finding. A removal is only a regression when nothing in the change replaces it, and the removal concretely degrades its domain under **Evaluate domains, rank by impact, and issue the verdict**. Report only confirmed regressions and status them `Regression`. That tells the author they broke something that worked rather than made a new mistake.
+A signal is a lead, not a finding. A removal is only a regression when nothing in the change replaces it, the commit that removed it does not name the removal as its purpose ([Deliberate removals](removed-signals.md#deliberate-removals)), and the removal concretely degrades its domain under **Evaluate domains, rank by impact, and issue the verdict**. Report only confirmed regressions and status them `Regression`. That tells the author they broke something that worked rather than made a new mistake.
 
 ### 5. Classify every finding
 
@@ -131,7 +131,7 @@ Inspect the affected surfaces (including empty, loading, error, and narrow-width
 - **UI**: Verify hover, focus, active (`scale(0.96)` or project press feedback), disabled, and selected states match actual interactivity across all peers (no hover border/cursor on non-clickable cards; no stuck `:hover` on touch without `@media (hover: hover)`); concentric border radii on nested containers; specify exact `transition-property` values instead of `transition: all`.
 
 **Exclusions (evidence, not ceremony or taste):**
-- Report only demonstrated consequences, not checklist violations by themselves, and never flag behavior mandated by the project's product spec.
+- Report only demonstrated consequences, not checklist violations by themselves, and never flag behavior mandated by the project's product spec. Before reporting a control, state, or string as missing, search the convention docs for it (`git grep -n -i -e '<term>' <reviewed-ref> -- '*.md'`); a doc line that states the behavior clears the finding.
 - Do not require placeholder examples, ellipses, input `name` attributes, or identical focus styling without a concrete usability issue or an applicable project rule.
 - Skip all screen-reader, assistive-technology, `aria-*`, `role`, `alt`-text, `<label for>`, and live-region (`role="status"` / `role="alert"` / `aria-live`) findings unless the user explicitly asked for a screen-reader audit.
 - Skip RTL and CSS logical-property findings (`margin-inline-*`, `padding-inline-*`, `inset-inline-*`, `text-start`) unless the repository actively localizes into RTL languages.
@@ -177,11 +177,11 @@ Followed by the domain coverage table across `Accessibility`, `Layout`, `Writing
 | --- | --- | --- |
 | Accessibility | Files, components, states, or checks | Findings count, `Clear`, or `Not reviewed: no evidence in the change scope` |
 
-Then the findings, with a `Status` column per **Classify every finding**:
+Then the findings, with a `Status` column per **Classify every finding**. A `Regression` row's `Before` cell names the commit that removed the line and its subject (`uncommitted` when there is none):
 
 | Severity | Domain | Status | Location | Before | After | Why |
 | --- | --- | --- | --- | --- | --- | --- |
-| HIGH | Accessibility | Regression | `src/Dialog.tsx:42` | `min-h-11` removed in this change | Restore `min-h-11` on the close button | The close control shrank below the 44px touch target |
+| HIGH | Accessibility | Regression | `src/Dialog.tsx:42` | `min-h-11` removed in `e4f5g6h` ("tidy dialog header") | Restore `min-h-11` on the close button | The close control shrank below the 44px touch target |
 
 With no `Introduced` or `Regression` findings, omit the table and state "No actionable interface findings in this change."
 

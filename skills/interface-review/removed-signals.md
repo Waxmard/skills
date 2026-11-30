@@ -13,6 +13,21 @@ What to look for on the `-` side of a hunk and which domain owns the judgement. 
 | A color token swapped for a literal, or a token swapped for a lighter one | `Colors` | The rendered contrast pair may now fail; measure it |
 | A user-facing string deleted or shortened | `Writing` | A label, error, or action affordance lost the information it carried. Supplementary summaries (counts, progress, totals) removed by a deliberate redesign are not regressions unless a product spec requires them and no supported path shows the value |
 
+## Deliberate removals
+
+Before routing a lead, find the commit that removed the line and read its message:
+
+```bash
+git log -S'<removed text>' --format='%h %s%n%b' "$BASE"..HEAD -- path/to/file
+```
+
+`-S` lists the commits that changed how often the text occurs, so the newest one listed is the removal. For a `pr <n>` target, put the fetched head ref in place of `HEAD`. Uncommitted work has no commit: use the stated intent from `SKILL.md` §6 instead.
+
+- The commit's subject or body names the removal ("remove redundant UI text", "drop the helper line", a redesign of that surface): the removal is the purpose of the change. Drop the lead unless a product spec requires what was removed; then cite the spec line in the finding.
+- The commit removed it on the way to something else (a refactor, a rename, a merge resolution): the message says nothing about intent. Keep the lead and check **Equivalent replacements**.
+
+A confirmed regression names that commit in its `Before` cell.
+
 ## Equivalent replacements
 
 These clear the signal. Check for them before routing anything, or the report fills with refactors reported as regressions:
