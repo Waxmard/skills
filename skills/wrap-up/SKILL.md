@@ -29,8 +29,9 @@ Steps below use neutral verbs. Map them to your harness:
 | load skill `<name>` | `read skill://<name>` | Skill tool | read that skill's `SKILL.md` |
 | spawn the tasks | one `task` call, default agent (`scout` lacks `bash`/`write`), `effort: "med"`/`"hi"` when supported; `wait` until settled; `history://<id>` / `write agent://<id>` to check or revive | Agent tool calls in one message, `model: haiku` (fast) or `opus` (strong) | no subagents: run each task's prompt inline in order, note "ran inline: no subagents" |
 | run the script | `bash` tool, never `eval` (its env omits custom exports) | the shell | the shell |
-| progress list | `todo` (`init`/`done`; at Gate A/F commit gates, clear open items with `todo rm` targeting the active phase, e.g. `phase="Tasks"`, instead of non-existent `block`, then re-`init` remaining items from `.git/wrap-up/run/plan.json` on resume) | TodoWrite | numbered checklist printed in chat |
+| progress list | `todo` (`init`/`done`; at Gate A/F commit gates or a plan-mode handoff stop, clear open items with `todo rm` targeting the active phase, e.g. `phase="Tasks"`, instead of non-existent `block`, then re-`init` remaining items from `.git/wrap-up/run/plan.json` on resume) | TodoWrite | numbered checklist printed in chat |
 | ask the user | `ask` tool; decision context goes inside the form (`<p>`, `<ul>`), since the form is what the user reads when deciding | AskUserQuestion; each option's change and cost go in its description, the rest in chat prose directly above the question | plain-text question |
+| ask to switch to plan mode | ask the user to run `/plan` (do not switch automatically) | ask the user to switch to plan mode (Shift+Tab or `/plan`; do not call `EnterPlanMode` automatically) | ask the user to start a planning turn or fresh planning session |
 
 ## Prerequisites & Required Tools
 
@@ -100,7 +101,8 @@ decisions at once.
 
 1. Findings arrive filtered, deduplicated by file and line, and numbered. Before leaving Gate F,
    every finding must reach a final status: fixed, verified false positive, user-declined, or
-   resolved/moot after an earlier fix. Unaccounted findings block completion. Still:
+   resolved/moot after an earlier fix. Unaccounted findings block completion (a row handed off via
+   the **Plan-mode handoff** rule below ends the wrap-up run cleanly instead). Still:
    - Exclude **retired-concept removals**: a `Regression` finding that a removed element was
      left unreplaced only holds while the concept it served still exists. When the same diff
      also deleted the data field, API type or schema that element rendered from, the removal is
@@ -138,7 +140,10 @@ decisions at once.
 
       Keep each part to a line or two; a simple call can be four lines. The same rule covers any
       other decision raised while fixing a row, such as a failed check that needs a design choice.
-   3. Apply this row's fixes in this session, using the smallest change that resolves each
+   3. Before editing, check the **Plan-mode handoff** rule below against this row's accepted
+      findings (both auto-accepted items and user-approved decisions); if it triggers, pause and
+      hand off instead of editing, and continue here only if the user replies `inline`.
+      Apply this row's fixes in this session, using the smallest change that resolves each
       finding. Run the repo's narrowest check that covers the touched files (from its
       AGENTS.md/Makefile/package.json), plus any configured file-size gate. If a check fails,
       fix that too before moving on.
@@ -156,9 +161,26 @@ decisions at once.
    without stopping.
 4. Run each row in `inline_after`, in order (Inline rows).
 
+**Plan-mode handoff (large accepted effort):**
+- **When to check:** After the phase's accepted items and user decisions are finalized (Gate F after step 2.2; `tooling-sync` after its Decide step) and **before** making any working-tree edits for that phase.
+- **Trigger bar:** Trigger only when the accepted work is a substantial dev effort: roughly 5 or more non-trivial changes across multiple files (excluding mechanical one-liners such as unused imports, typos, or isolated single-line fixes), OR any architectural/cross-cutting refactor, interface/contract redesign, or new subsystem/test suite that warrants planning first. Do not trigger on small, routine, or purely mechanical fix batches.
+- **Pause procedure (plain-text stop, no modal question tool):**
+  1. Make no working-tree edits for the current phase. (For `tooling-sync`, also do not write `.tooling-sync.json` and do not spawn the review wave.)
+  2. Clear open progress items per `progress list` (Harness notes) so the turn ends cleanly.
+  3. Output in chat prose (no extra handoff files):
+     - One line stating why the accepted scope crossed the large-effort bar.
+     - A concise numbered list of the accepted items and any decisions already made (file/line or tool name, change to make, plus a brief note of declined/override items so nothing is re-debated during planning).
+     - Which remaining wrap-up rows are deferred.
+     - The harness-appropriate instruction from `ask to switch to plan mode` (Harness notes), telling the user to plan and execute these items as their own effort, commit the result, and then rerun `wrap-up` afterward (when handing off from Gate F, note that `pr-review-toolkit`'s memo is already saved so the rerun will review the new commits in delta mode).
+     - The one-turn override: tell the user they can reply `inline` to apply these directly in this wrap-up pass instead.
+  4. End the turn. Do **not** print `## Wrap-up complete` and do **not** advance to later wrap-up rows.
+- **Resume / exit handling:**
+  - If the user replies `inline`, re-initialize remaining progress items if cleared (Harness notes) and proceed with the phase's normal edit step (Gate F step 2.3, or `tooling-sync` Step 5, Step 6, and Gate A).
+  - If the user switches to plan mode or starts planning, treat this wrap-up run as ended; do not resume later wrap-up rows automatically after the planned work finishes, and remind the user to commit and rerun `wrap-up`.
+
 Inline rows:
 
-1. `tooling-sync`: load skill `tooling-sync` and follow it in row 1's mode (`lean`, `default`, or `full`), then Gate A.
+1. `tooling-sync`: load skill `tooling-sync` and follow it in row 1's mode (`lean`, `default`, or `full`), then Gate A. After `tooling-sync`'s Decide step and before its Apply step edits files or writes `.tooling-sync.json`, check the **Plan-mode handoff** rule above against the user-chosen items. If it triggers, stop before Apply (leave the working tree untouched, do not write `.tooling-sync.json`, and do not spawn the review wave), include both chosen and declined/override tool decisions in the chat handoff list so the planned effort records all of them in `.tooling-sync.json` when applied, and hand off; if the user replies `inline`, continue into Apply and Gate A.
 
    **Gate A — commit the tooling-sync changes**
 
@@ -208,7 +230,7 @@ Inline rows:
 
 - **Never push.** The user commits Gate A and Gate F changes. During dependency triage, a
   merge commit is allowed only when the user's current message explicitly authorizes that merge.
-- **Stop and fix is always the default:** fix any problem a phase surfaces before the next phase.
+- **Stop and fix is always the default:** fix any problem a phase surfaces before the next phase, either inline or by pausing wrap-up for a plan-mode handoff when the accepted work crosses the large-effort bar.
 - **Stop for a commit after every phase that changes files.** Gate A and every Gate F row that
   modifies the working tree must stop, show `git status --short` + a suggested commit message,
   and wait for the user to commit before the next phase starts.
