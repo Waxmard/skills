@@ -53,7 +53,7 @@ now.
 |---|---|
 | `address-review-comments` | Gives an agree or disagree verdict on each review comment on the current PR, posts answers to reviewer questions, then posts fix replies once fixes land. |
 | `correct` | Finds the mistakes agents keep repeating in a repo and turns each into an architecture change, type, lint, or test, with prose rules last. |
-| `docs-audit` | Audits code comments and markdown docs in a branch or whole repo to prune restated comments, change narration, commented-out code, padding, duplicate docs, and stale references. |
+| `docs-audit` | Audits code comments and markdown docs in a branch or whole repo to prune restated comments, docs that restate behavior the code defines, change narration, commented-out code, padding, duplicate docs, and stale references, and to report comments that excuse a shortcut. |
 | `docs-style` | Applies Google developer documentation style to prose written into files. |
 | `fix-security-scan` | Upgrades Semgrep and Trivy pins and clears failing SAST, dependency, base-image, or misconfiguration findings. |
 | `free-disk-space` | Reclaims macOS disk space from dev caches, VM disks, build artifacts, and old toolchains. |
