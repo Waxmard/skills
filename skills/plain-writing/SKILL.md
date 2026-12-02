@@ -18,7 +18,7 @@ The goal is text the user can send on the first try. Every rule here comes from 
 
 1. **Know the reader.** Who reads it (customer, lead, teammate, the user in chat), and what they do with it (decide, approve, learn, present). Write for that reader, not for the engineer who did the work.
 2. **Know the channel.** Pick the preset below. If the text will be pasted somewhere, ask where unless it's obvious.
-3. **Check every fact.** Correctness beats everything else. Verify each claim (counts, dates, names, who did what, what shipped where) against the source: code, tickets, PRs, logs, or the user's own notes. If you can't verify a claim, cut it or mark it as unverified. Never round up a claim to sound better.
+3. **Check every fact.** Correctness beats everything else. Verify each claim (counts, dates, names, who did what, what shipped where) against the source: code, tickets, PRs, logs, or the user's own notes. A handoff or assignment note is not proof an outcome landed. If you can't verify a claim, cut it or mark it as unverified. Never round up a claim to sound better.
 
 ## Rules
 
@@ -28,7 +28,7 @@ The goal is text the user can send on the first try. Every rule here comes from 
 
 **Plain words**
 3. Write for someone outside the project. Swap jargon, internal codenames, and config keys for what they mean ("expired sessions sign out after 30 minutes", not "`idle_ttl_ms=1800000` in the Bifrost middleware"). Keep a technical term only when the reader needs it to act or to check you, and explain it the first time.
-4. Zoom out. Say what changed for the reader and why it matters. Leave out mechanisms, evidence trails, and side findings unless asked; they belong in a linked internal doc.
+4. Zoom out to practical impact. Say what changed for users, the team, or delivery and why it matters. Replace both internal mechanisms and vague traits or praise with concrete behavior and outcomes; leave evidence trails and side findings in a linked internal doc.
 5. Spell out an acronym the first time on each page, unless every reader knows it (API, URL).
 6. Use one term per concept. Alternating synonyms reads as a new thing.
 7. Don't use `simply`, `just`, `easy`, `obviously`, `of course`, `please`, `e.g.`, `i.e.`, or `etc.` (finish the list, or write "and so on").
@@ -51,7 +51,7 @@ The goal is text the user can send on the first try. Every rule here comes from 
 18. Use bullets for sets of facts and numbered lists for steps or ranked items. Start each bullet with a 1 to 3 word **bold label** followed by a colon when the list has more than three items or will be scanned.
 19. Use bold only for labels and for the few numbers or phrases that carry the message. Bold scattered through sentences reads as noise.
 20. Use inline code only for literal identifiers someone will copy (paths, commands, config values). Write product names as plain text.
-21. Write links as descriptive text, never "here" or "this link". Link every ticket, epic, PR, and file reference when the channel renders links, and never wrap tracker refs (`#123`, `KEY-123`) in backticks (which breaks auto-linking). Reference timeboxes, boards, or groupings only by a link or the exact label shown in the tracker UI, never by hidden API fields (such as turning an internal sequence ID into "Sprint 3").
+21. Write links as descriptive text, never "here" or "this link". Link every ticket, epic, PR, and file reference when the channel renders links, and never wrap tracker refs (`#123`, `KEY-123`) in backticks (which breaks auto-linking). Omit ticket keys and internal tracker IDs when the reader will not open the tracker (emails, slides, customer notes, reviews). Reference timeboxes, boards, or groupings only by a link or the exact label shown in the tracker UI, never by hidden API fields (such as turning an internal sequence ID into "Sprint 3").
 22. Use a table only when the reader compares the same fields across rows and the channel renders tables. Otherwise use bullets.
 
 ## Channel presets
