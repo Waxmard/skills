@@ -394,10 +394,10 @@ def build_tasks(picked: dict, f: dict) -> list[dict]:
             tid = "A" if len(shards) == 1 else f"A{i}"
             tasks.append({"id": tid, "rows": diff_rows, "tier": tier, "files": shard,
                           "prompt": build_prompt(tid, diff_rows, picked, f, shard, "diff")})
-    if 5 in picked:
+    if 5 in picked and picked[5]["mode"] != "full":
         tasks.append({"id": "I", "rows": [5], "tier": picked[5]["tier"], "files": f["ui_changed"],
                       "prompt": build_prompt("I", [5], picked, f, f["ui_changed"], "ui")})
-    for n in (2, 3, 4, 6):
+    for n in (2, 3, 4, 5, 6):
         if n in picked and picked[n]["mode"] == "full":
             tid = f"F{n}"
             tasks.append({"id": tid, "rows": [n], "tier": picked[n]["tier"], "files": [],
