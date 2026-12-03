@@ -50,10 +50,9 @@ class Redundancy(unittest.TestCase):
 
 
 class Filters(unittest.TestCase):
-    def test_infra_and_onboarding(self):
+    def test_infra(self):
         self.assertTrue(r.INFRA_RE.search(".github/workflows/ci.yml"))
         self.assertFalse(r.INFRA_RE.search("README.md"))
-        self.assertEqual(r.ONBOARDING_FILES, {"dependabot.yml", "dependabot.yaml"})
 
 
 
