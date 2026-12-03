@@ -236,11 +236,10 @@ Inline rows:
   and wait for the user to commit before the next phase starts.
 - **Never dump multiple review reports or cross-phase decisions in one turn.** Present and resolve
   rows 2–6 one report at a time in row order.
-- **Don't duplicate the underlying skills.** If `pr-review-toolkit`, `ponytail-review`, `test-audit`,
-  `docs-audit`, `interface-review`, `tooling-sync`, `triage-dependabot-prs` or `correct`
+- **Don't duplicate the underlying skills** (`ROW_SKILL` in `scripts/wrap_up.py`). If their
   behavior needs changing, edit that skill — not this wrapper.
 - **Every skill can still run alone.** This is only the convenience path; it adds no
-  review/sync/merge logic the eight don't already have. Its own behavior is limited to ordering,
+  review/sync/merge logic they don't already have. Its own behavior is limited to ordering,
   gates (including Gate F's fixes), and hand-offs.
 - **Pre-flight makes no writes outside `.git/`.** The script writes only
   `.git/wrap-up/run/` (pre-flight facts, the plan, findings files) and the memo
@@ -265,5 +264,4 @@ tooling-sync and triage run their own Retros inline; don't repeat what those rai
 A pre-flight verdict that was wrong (RUN on a skill that found nothing useful, or SKIP on one the
 user ran anyway and it mattered) is a signal to adjust that row's threshold. A tier that was wrong
 (a `fast` review missed something a `strong` re-run caught) is a signal to move that row's default
-tier up. If the change belongs in `pr-review-toolkit`, `ponytail-review`, `test-audit`,
-`docs-audit`, `interface-review`, `tooling-sync`, `triage-dependabot-prs` or `correct`, point there instead.
+tier up. If the change belongs in one of the underlying skills (`ROW_SKILL`), point there instead.
