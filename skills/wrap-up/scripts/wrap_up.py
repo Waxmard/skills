@@ -465,6 +465,8 @@ def merge_findings(plan: dict, reports: dict[str, dict]) -> dict[int, dict]:
                 continue
             if full and fd.get("file") not in changed:
                 fd["needs_decision"] = True
+            if fd["skill"] == "docs-audit" and fd.get("tag") == "excuse":
+                fd["needs_decision"] = True
             dup = next(
                 (k for kn, k in kept_all
                  if kn != n and k.get("file") == fd.get("file") and _near(k.get("line"), fd.get("line"))),

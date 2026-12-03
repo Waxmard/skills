@@ -82,7 +82,7 @@ def git_ok(*args: str, cwd: str | Path | None = None) -> bool:
 
 
 
-def parse_dep_line(path: str, line: str):
+def parse_dep_line(path: str, line: str) -> tuple[str, str] | None:
     base = os.path.basename(path)
     for gate, rx in DEP_RES:
         if gate == "req" and not (REQ_FILE_RE.match(base) or base == "Pipfile"):
@@ -145,7 +145,7 @@ def dep_changes(diff_text: str) -> list[dict]:
     return out
 
 
-def redundancy(changes: list[dict], head_texts: dict[str, str]):
+def redundancy(changes: list[dict], head_texts: dict[str, str]) -> str | None:
     real = [c for c in changes if c["bump"] not in ("added", "removed")]
     if not real:
         return None
@@ -165,7 +165,7 @@ def manifest_specs() -> list[str]:
     return [f":(glob)**/{m}" for m in MANIFESTS]
 
 
-def detect_ecosystems(top: Path):
+def detect_ecosystems(top: Path) -> tuple[list[str], list[str]]:
     has = lambda f: (top / f).exists()
     eco = [(e, t) for f, e, t in ECOSYSTEMS if has(f)]
     if has("package.json") and not any(has(f) for f in JS_LOCKS):
@@ -178,13 +178,13 @@ def detect_ecosystems(top: Path):
     return [e for e, _ in eco], missing
 
 
-def predict_conflicts(top: str, r: str, notes: list[str]):
+def predict_conflicts(top: str, r: str, notes: list[str]) -> dict[str, list[str]] | None:
     p = subprocess.run(
         ["git", "merge-tree", "--write-tree", "--name-only", "HEAD", r],
         cwd=top, capture_output=True, text=True,
     )
     if p.returncode == 0:
-        return []
+        return {"files": [], "types": []}
     if p.returncode != 1:
         first = (p.stderr.strip().splitlines() or [""])[0]
         notes.append(f"merge-tree failed: {first}")

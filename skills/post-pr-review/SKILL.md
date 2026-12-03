@@ -48,7 +48,7 @@ Run `python3 -B "<skill-dir>/scripts/github_pr.py" discussions --pr <num>`. This
 - **Dedupe.** For each finding, check whether an existing thread by anyone already raises the same issue. Same file or line is not enough; it must be the same problem. By default, drop already-raised findings and tell the user which thread covers each. If a thread raised it and the author "fixed" it wrongly, it is not a duplicate: reply in that thread.
 - **Follow-up rounds.** When the user's own earlier threads have author replies ("Fixed", "Acknowledged", "By design"), verify each claim against the code at `head_sha` before drafting. Mark each VERIFIED, PARTIAL, NOT FIXED, or WRONG-CLAIM. Only NOT FIXED and PARTIAL become posts. A reply that restates an earlier round's fix without addressing the new point counts as NOT FIXED. A thread resolved with no change and no reply counts as NOT FIXED.
 - **Human-resolved threads.** Before planning to reopen a thread that a human resolved (any author other than `me` or a reviewer bot), read the full thread: `resolved_by`, the resolving reply, whether the thread is `outdated`, and the code at `head_sha`. In the plan, under the table, give one line per such thread: who resolved it, why they most likely did (e.g. "applied the bot's suggestion verbatim", "replied By design", "resolved with no reply after a push"), and why that doesn't close our point (their fix answered a different question, it's incomplete, or the premise was wrong). If their resolution fully covers our point, drop the finding instead of reopening. Prefer replying in an unresolved thread on the same issue over reopening a resolved one.
-- **Green checks.** If the PR checks passed, name for each finding the CI job that should catch it and why it didn't (e.g. the Docker build deletes the lockfile, `lint:typecheck` only runs pyright). If no job could catch it, say so in the plan notes to the user, never in the posted body. Expect the user to ask "how is this a finding if CI passed?" and answer it before they do.
+- **Green checks.** If the PR checks passed, name for each finding the CI job that should catch it and why it didn't (e.g. the container build skips lockfile verification, or the typecheck job only runs on one package). If no job could catch it, say so in the plan notes to the user, never in the posted body. Expect the user to ask "how is this a finding if CI passed?" and answer it before they do.
 - **Targets, in order:** (a) reply in an existing thread about the same code or issue, ours or a bot's; (b) a new inline diff comment; (c) the general PR comment. Fold related items into one post per thread or file to keep new PR interactions low. Items that can't anchor to the diff (unchanged files, docs outside the PR) go into a single general comment.
 - **Present the plan as one table:**
 
@@ -71,11 +71,11 @@ Run `python3 -B "<skill-dir>/scripts/github_pr.py" discussions --pr <num>`. This
 - **Per-finding template** (exact shape; one blank line between every block):
 
   ````
-  **OKF discovery always returns an empty catalog.**
+  **Plugin discovery always returns an empty catalog.**
 
-  `_build_okf_handlers` passes `okf_provider.list_sources` [main.py:468](…), which is hard-coded to `return []` [catalog_provider.py:46-47](…).
+  `_build_handlers` passes `default_provider.list_sources` [main.py:468](…), which is hard-coded to `return []` [provider.py:46-47](…).
 
-  **Fix:** pass `catalog_registry.list_all_sources`.
+  **Fix:** pass `registry.list_all_sources`.
 
   <details><summary>Evidence</summary>
 
@@ -84,8 +84,8 @@ Run `python3 -B "<skill-dir>/scripts/github_pr.py" discussions --pr <num>`. This
   </details>
   ````
 
-- **Effect line (line 1):** bold, one sentence of at most ~15 words stating the **practical consequence**, not the code mechanism: what breaks, for whom, or what an attacker or user can now do ("Any private-network caller can list and call MCP tools without auth." not "The `/mcp/admin/` prefix check is too broad."). If the effect is conditional, append the condition in the same sentence ("…when `auth.mode` is on.").
-- **Cause block:** at most 2 sentences, with linked `file:line` references for any code outside the inline diff snippet being commented on. Don't restate the effect. When the effect lands outside the diffed file (another service, a consumer, a later job), trace the hops in one sentence with a link at each hop (`upload` → `_move` → clean bucket) instead of citing only the diffed line.
+- **Effect line (line 1):** bold, one sentence of at most ~15 words stating the **practical consequence**, not the code mechanism: what breaks, for whom, or what an attacker or user can now do ("Any unauthenticated caller can read admin endpoints." not "The `/api/admin/` prefix check is too broad."). If the effect is conditional, append the condition in the same sentence ("…when `auth.mode` is on.").
+- **Cause block:** at most 2 sentences, with linked `file:line` references for any code outside the inline diff snippet being commented on. Don't restate the effect. When the effect lands outside the diffed file (another service, a consumer, a later job), trace the hops in one sentence with a link at each hop (`ingest` → `_publish` → output store) instead of citing only the diffed line.
 - **Fix line:** `**Fix:**` plus one line of prose or inline code, or a suggestion block in its place when one applies. Omit only when the fix is genuinely "decide X", and then state the decision needed.
 - **Evidence block:** omit by default. Include only observed output the body does not already state: a repro table from a run, command or test output, a log excerpt. Restated rules or code, "not reproduced" disclaimers, and CI-green reasoning are not evidence. Never add the block just to have one. When included, collapse it in `<details><summary>Evidence</summary>` with blank lines inside the tags so GitHub renders the markdown. Never put long evidence in the visible body. For a command you ran, put the exact command line above its raw output.
 - **Budget:** the visible body of each finding (excluding `<details>`, suggestion blocks, and suggested commit message blocks) stays at or under ~60 words. Over budget → cut the cause block first.
@@ -137,7 +137,7 @@ A table of what was posted (# / target / labels / gist), the threads reopened, a
 
 ## Common pitfalls
 
-- **Stale author replies**: replies often answer the previous round ("handlers now called at 3 sites") instead of the new point. Verify against code, not the reply.
+- **Stale author replies**: replies often answer the previous round ("all callers updated") instead of the new point. Verify against code, not the reply.
 - **Bot "looks good"** summaries are not verification.
 - **Throwaway repros** go in a `git worktree add /tmp/<name> <sha>` checkout with `uv sync`. Remove it afterwards with `git worktree remove --force`.
 

@@ -200,6 +200,10 @@ class Merge(unittest.TestCase):
         r = merge([3], {3: [fd(severity="nit"), fd(severity="nit", line=40)]})
         self.assertEqual((r[3]["findings"], r[3]["excluded"]), ([], 2))
 
+    def test_docs_audit_excuse_needs_decision(self):
+        r = merge([6], {6: [fd(tag="excuse"), fd(tag="stale", line=40)]})
+        self.assertEqual([x.get("needs_decision") for x in r[6]["findings"]], [True, None])
+
     def test_suggestion_needs_fix(self):
         r = merge([2], {2: [fd(severity="suggestion", fix=""), fd(severity="suggestion", line=50)]})
         self.assertEqual(len(r[2]["findings"]), 1)

@@ -40,11 +40,11 @@ Enforce the SOP readiness gate before drafting:
 
 ## Title
 
-- Use **Verb + deliverable + scope** (3–7 words naming one outcome) for targeted fixes and features, or a concise **2–4 word theme title** (e.g., `Uploader form polish`, `Dev environment refresh`) for broad improvement or open-ended tickets where a short topic title leaves room to shape the solution.
+- Use **Verb + deliverable + scope** (3–7 words naming one outcome) for targeted fixes and features, or a concise **2–4 word theme title** (e.g., `Checkout form polish`, `Dev environment refresh`) for broad improvement or open-ended tickets where a short topic title leaves room to shape the solution.
 - Simple phrasing always wins. Never join two changes with "and"; leave standards names, mechanisms, and second clauses to the description.
 - Write from the consumer's point of view: say what users or downstream teams get, not how it is built. When a parent or sibling ticket has an established title pattern, mirror it so related tickets read as a set (`<Theme> for Existing <X>` → `<Theme> for New <Y>`).
 - Prefix the app or service name when project conventions call for it (`<App> ...`), or include it in the scope clause. Use concise fragments with no trailing period.
-- Good: `Uploader form polish`, `Delete saved filters in Uploader`, `Generate default upload names automatically`, `Add entity type config in catalog service`, `Provision CloudSQL databases in us-east4`.
+- Good: `Checkout form polish`, `Delete saved filters in reports`, `Generate default export names automatically`, `Add entity type config in catalog service`, `Provision staging databases in secondary region`.
 - Bad: vague placeholders (`Fix issue`, `Work on cloud`, `As discussed`), root-cause essays, raw line numbers/config keys, or stacked clauses that list every mechanism (`Enforce <standard> <field> writes and <policy> checks in <service>`).
 
 ## Description (compact SOP default)

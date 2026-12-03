@@ -180,7 +180,7 @@ decisions at once.
 
 Inline rows:
 
-1. `tooling-sync`: load skill `tooling-sync` and follow it in row 1's mode (`lean`, `default`, or `full`), then Gate A. After `tooling-sync`'s Decide step and before its Apply step edits files or writes `.tooling-sync.json`, check the **Plan-mode handoff** rule above against the user-chosen items. If it triggers, stop before Apply (leave the working tree untouched, do not write `.tooling-sync.json`, and do not spawn the review wave), include both chosen and declined/override tool decisions in the chat handoff list so the planned effort records all of them in `.tooling-sync.json` when applied, and hand off; if the user replies `inline`, continue into Apply and Gate A.
+1. `tooling-sync`: load skill `tooling-sync` and follow it in row 1's mode (`lean`, `default`, or `full`), then Gate A. After `tooling-sync`'s Decide step and before Apply, check the **Plan-mode handoff** rule above against the user-chosen items. If it triggers, follow that pause procedure and include both chosen and declined/override tool decisions in the chat handoff list so the planned effort records all of them in `.tooling-sync.json` when applied; if the user replies `inline`, continue into Apply and Gate A.
 
    **Gate A — commit the tooling-sync changes**
 

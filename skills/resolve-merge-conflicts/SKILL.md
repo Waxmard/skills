@@ -38,7 +38,8 @@ If it prints, stop and tell the user to install git.
    - `MERGE_HEAD` only, no rebase dir → ordinary merge
    - `CHERRY_PICK_HEAD` → cherry-pick
    - `REVERT_HEAD` → revert
-   - None → no operation in progress. Stop and tell the user.
+   - None, but `git ls-files -u` is non-empty → **stash apply/pop or `git checkout -m` conflict** (`ours` = current `HEAD`, `theirs` = the applied stash/checkout)
+   - None and `git ls-files -u` is empty → no operation in progress. Stop and tell the user.
 3. **Establish ours/theirs semantics** — this is the most common source of mistakes:
    - **Merge**: `ours` = current branch (HEAD before merge), `theirs` = the branch being merged in (MERGE_HEAD).
    - **Rebase — `pick`/`edit`/`reword`/`squash`/`fixup` (the common case)**: `ours` = the upstream branch you're rebasing **onto**, `theirs` = your own commits being replayed. **This is the opposite of what most people expect.**

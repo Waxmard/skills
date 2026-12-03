@@ -1,4 +1,6 @@
 import sys
+import subprocess
+import unittest.mock
 import unittest
 from pathlib import Path
 
@@ -53,6 +55,33 @@ class Filters(unittest.TestCase):
         self.assertFalse(r.INFRA_RE.search("README.md"))
         self.assertEqual(r.ONBOARDING_FILES, {"dependabot.yml", "dependabot.yaml"})
 
+
+
+class PredictConflicts(unittest.TestCase):
+    def test_clean_merge(self):
+        notes = []
+        proc = subprocess.CompletedProcess([], 0, stdout="deadbeef\n", stderr="")
+        with unittest.mock.patch.object(subprocess, "run", return_value=proc):
+            self.assertEqual(r.predict_conflicts("/tmp", "origin/b", notes), {"files": [], "types": []})
+        self.assertEqual(notes, [])
+
+    def test_conflict(self):
+        notes = []
+        out = "deadbeef\npackage.json\n\nCONFLICT (content): Merge conflict in package.json\n"
+        proc = subprocess.CompletedProcess([], 1, stdout=out, stderr="")
+        with unittest.mock.patch.object(subprocess, "run", return_value=proc):
+            self.assertEqual(
+                r.predict_conflicts("/tmp", "origin/b", notes),
+                {"files": ["package.json"], "types": ["content"]},
+            )
+        self.assertEqual(notes, [])
+
+    def test_error(self):
+        notes = []
+        proc = subprocess.CompletedProcess([], 128, stdout="", stderr="fatal: bad revision\n")
+        with unittest.mock.patch.object(subprocess, "run", return_value=proc):
+            self.assertIsNone(r.predict_conflicts("/tmp", "origin/b", notes))
+        self.assertEqual(notes, ["merge-tree failed: fatal: bad revision"])
 
 if __name__ == "__main__":
     unittest.main()

@@ -139,13 +139,15 @@ Comparison notes:
 
 ## Step 3 — Report
 
-Present a grouped summary the user can act on. One line per tool: status, target file(s), and the headline delta. Order: ❌ baseline-missing first, then ⚠️ drift, then ➕ suggestions, then ✅ matches (collapsed). Example:
+Before reporting actionable items (`❌`, `⚠️`, `➕`) for any gate that can fail on existing code, dependencies, or imports (e.g. `no-comments`, `tach`, `uv-audit`, `mypy` strictness, `semgrep`/`trivy`), run a fast read-only impact check against the repo so you know the real adoption cost.
+
+Present a grouped summary the user can act on. One line per tool: status, target file(s), headline delta, **Recommendation** (`Adopt`, `Partial`, `Defer`, or `Decline`), and a one-sentence concrete repo impact note. Order: ❌ baseline-missing first, then ⚠️ drift, then ➕ suggestions, then ✅ matches (collapsed). Example:
 
 ```
-❌ security      .github/workflows/security.yml — no scanning workflow (playbook: semgrep + trivy fs/image)
-⚠️ ruff          pyproject.toml [tool.ruff] — missing select packs S, SIM, PL; no per-file test ignores
-⚠️ mise          mise.toml — python pinned 3.10, playbook 3.11
-➕ tach          (optional) no module-boundary enforcement — app/ has 6 layers, could benefit
+❌ security      .github/workflows/security.yml — no scanning workflow (playbook: semgrep + trivy fs/image) | Adopt — zero findings locally; low-risk CI addition
+⚠️ ruff          pyproject.toml [tool.ruff] — missing select packs S, SIM, PL; no per-file test ignores | Partial — add formatting/report config now; 14 existing S-rule hits need separate cleanup
+⚠️ mise          mise.toml — python pinned 3.10, playbook 3.11 | Defer — runtime bump should land in its own PR
+➕ tach          (optional) no module-boundary enforcement — app/ has 6 layers | Defer — 9 top-level import cycles require a dedicated refactor
 ✅ uv, mypy, lefthook — aligned
 💤 pytest, uv, dependabot — settled since last sync (2026-06-01), page unchanged
 ```
@@ -154,7 +156,7 @@ The 💤 line is the settled rows you skipped — list them so the user sees the
 
 ## Step 4 — Decide
 
-Ask which to apply. Offer: **all baseline fixes**, **a specific subset** (numbered), **just one**, or **none / report-only**. Default to nothing until told. For ⚠️ drift items, the user may want only part of the delta — let them say so.
+Ask which to apply. Carry each tool's recommendation and impact note in its choice label, and preselect only low-risk `Adopt` items (never `Decline`/`Defer` items or refactors). Preserve the report-only path and allow partial adjustments for `⚠️` drift items.
 
 ## Step 5 — Apply
 
