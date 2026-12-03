@@ -236,7 +236,7 @@ Inline rows:
   and wait for the user to commit before the next phase starts.
 - **Never dump multiple review reports or cross-phase decisions in one turn.** Present and resolve
   rows 2–6 one report at a time in row order.
-- **Don't duplicate the underlying skills.** If `pr-review-toolkit`, `ponytail-review`,
+- **Don't duplicate the underlying skills.** If `pr-review-toolkit`, `ponytail-review`, `test-audit`,
   `docs-audit`, `interface-review`, `tooling-sync`, `triage-dependabot-prs` or `correct`
   behavior needs changing, edit that skill — not this wrapper.
 - **Every skill can still run alone.** This is only the convenience path; it adds no

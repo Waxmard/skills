@@ -19,7 +19,7 @@ before merge         ──▶ wrap-up ─┬─▶ tooling-sync ◀── Waxma
 
 Skills run on macOS and Linux; on Windows, use WSL. `free-disk-space` is
 macOS only. Most skills need `git`, plus `gh` logged in to GitHub for PR
-work; some also need `jq` or `python3`. Each skill that
+work; some also need `python3`. Each skill that
 runs commands lists its exact tools under `## Prerequisites & Required Tools`
 and checks them before it starts; the rest name the harness capabilities they
 rely on.
@@ -100,7 +100,7 @@ reads it first.
 |---|---|
 | `skills/<name>/SKILL.md` | One skill: frontmatter `name` and `description`, then the instructions |
 | `.claude-plugin/`, `.omp-plugin/` | Marketplace and plugin manifests |
-| `scripts/check.sh` | Validates tracked JSON and SKILL.md frontmatter; lefthook and CI run it |
+| `scripts/check.sh` | Repo checks; lefthook and CI run it |
 
 ## Credits
 
