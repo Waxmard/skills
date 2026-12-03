@@ -17,8 +17,6 @@ import sys
 from pathlib import Path
 
 PROTECTED_RE = re.compile(r"main|master|dev|develop|release/.*|staging")
-BOT = "dependabot"
-BRANCH_PATTERN = "dependabot/*"
 ECOSYSTEMS = [
     ("package-lock.json", "npm", "npm"), ("pnpm-lock.yaml", "pnpm", "pnpm"),
     ("yarn.lock", "yarn", "yarn"), ("uv.lock", "uv", "uv"),
@@ -268,7 +266,7 @@ def run(allow_protected: bool) -> int:
     ecosystems, missing_tools = detect_ecosystems(Path(top))
 
     ls = subprocess.run(
-        ["git", "ls-remote", "--heads", "origin", BRANCH_PATTERN],
+        ["git", "ls-remote", "--heads", "origin", "dependabot/*"],
         cwd=top, capture_output=True, text=True,
     )
     if ls.returncode != 0:
@@ -295,7 +293,7 @@ def run(allow_protected: bool) -> int:
         drift = out.splitlines()
 
     print(json.dumps({
-        "branch": branch, "bot": BOT, "target_hint": target_hint, "notes": notes, "ecosystems": ecosystems,
+        "branch": branch, "target_hint": target_hint, "notes": notes, "ecosystems": ecosystems,
         "missing_tools": missing_tools, "merged": merged, "branches": branches, "drift": drift,
     }, indent=2))
     return 0

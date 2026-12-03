@@ -153,10 +153,11 @@ def load_context(pr: str | None, branch: str | None) -> dict:
 
 def fetch_discussions(owner_repo: str, num: int) -> tuple[list[dict], list[dict], list[dict]]:
     owner, name = owner_repo.split("/", 1)
-    raw = gh(
+    pages = gh_json(
         "api",
         "graphql",
         "--paginate",
+        "--slurp",
         "-f",
         f"query={THREADS_QUERY}",
         "-f",
@@ -166,15 +167,8 @@ def fetch_discussions(owner_repo: str, num: int) -> tuple[list[dict], list[dict]
         "-F",
         f"number={num}",
     )
-    dec = json.JSONDecoder()
     threads: list[dict] = []
-    idx, length = 0, len(raw)
-    while idx < length:
-        while idx < length and raw[idx].isspace():
-            idx += 1
-        if idx >= length:
-            break
-        page, idx = dec.raw_decode(raw, idx)
+    for page in pages:
         pr_node = ((page.get("data") or {}).get("repository") or {}).get("pullRequest") or {}
         threads.extend((pr_node.get("reviewThreads") or {}).get("nodes") or [])
 
@@ -217,12 +211,12 @@ def normalize_thread(t: dict, me: str) -> dict | None:
     }
 
 
-def normalize_issue_comment(c: dict, me: str) -> dict:
+def normalize_flat(c: dict, me: str, surface: str) -> dict:
     author = _login(c.get("user"))
     return {
         "id": str(c["id"]),
         "comment_id": c["id"],
-        "surface": "issue",
+        "surface": surface,
         "author": author,
         "kind": _kind(author, me),
         "path": None,
@@ -235,27 +229,6 @@ def normalize_issue_comment(c: dict, me: str) -> dict:
         "last_author": author,
         "after_me": 0 if author == me else None,
         "url": c.get("html_url") or "",
-    }
-
-
-def normalize_review(r: dict, me: str) -> dict:
-    author = _login(r.get("user"))
-    return {
-        "id": str(r["id"]),
-        "comment_id": r["id"],
-        "surface": "review",
-        "author": author,
-        "kind": _kind(author, me),
-        "path": None,
-        "line": None,
-        "resolved": None,
-        "resolved_by": None,
-        "outdated": False,
-        "body": r.get("body") or "",
-        "replies": [],
-        "last_author": author,
-        "after_me": 0 if author == me else None,
-        "url": r.get("html_url") or "",
     }
 
 
@@ -313,32 +286,21 @@ def line_map(diff_text: str) -> dict:
 
 def anchor(lm: dict, path: str, line: int, side: str = "new", start_line: int | None = None) -> dict | None:
     if side == "old":
-        for key, e in lm.items():
-            if e["old_path"] == path or key == path:
-                valid = e["deleted"] | set(e["context"].values())
-                if line in valid:
-                    out: dict[str, Any] = {"path": key, "line": line, "side": "LEFT"}
-                    if start_line is not None:
-                        if start_line >= line or start_line not in valid:
-                            return None
-                        out["start_line"] = start_line
-                        out["start_side"] = "LEFT"
-                    return out
+        cands = ((k, e["deleted"] | set(e["context"].values())) for k, e in lm.items() if e["old_path"] == path or k == path)
+        key, valid = next(((k, v) for k, v in cands if line in v), (path, set()))
+    elif side == "new" and path in lm:
+        key, valid = path, lm[path]["added"] | set(lm[path]["context"])
+    else:
         return None
-    if side != "new":
-        return None
-    e = lm.get(path)
-    if e is None:
-        return None
-    valid = e["added"] | set(e["context"])
     if line not in valid:
         return None
-    out = {"path": path, "line": line, "side": "RIGHT"}
+    label = "LEFT" if side == "old" else "RIGHT"
+    out: dict[str, Any] = {"path": key, "line": line, "side": label}
     if start_line is not None:
         if start_line >= line or start_line not in valid:
             return None
         out["start_line"] = start_line
-        out["start_side"] = "RIGHT"
+        out["start_side"] = label
     return out
 
 
@@ -419,8 +381,8 @@ def cmd_discussions(a: argparse.Namespace) -> int:
     threads, issues, reviews = fetch_discussions(ctx["owner_repo"], ctx["number"])
     raw_records = (
         [normalize_thread(t, ctx["me"]) for t in threads]
-        + [normalize_issue_comment(c, ctx["me"]) for c in issues]
-        + [normalize_review(r, ctx["me"]) for r in reviews]
+        + [normalize_flat(c, ctx["me"], "issue") for c in issues]
+        + [normalize_flat(r, ctx["me"], "review") for r in reviews]
     )
     records = [r for r in raw_records if r is not None]
     kept = select(records, ctx["author"], a.scope, a.include_resolved, a.author)

@@ -15,7 +15,7 @@ def facts(**kw):
         "changed": ["a.py"], "changed_row2": ["a.py"], "added": 10, "added_row2": 10, "nondoc_added": 10,
         "file_lines": {"a.py": 10}, "test_changed": [], "doc_changed": [], "ui_changed": [],
         "manifests_changed": [], "repo_has_tests": True, "repo_has_ui": False, "others": 0,
-        "bot": "dependabot", "bot_branches": 0,
+        "bot_branches": 0,
         "scope": None, "installed": list(ALL), "correct_age": 0, "correct_commits": 0,
     }
     f.update(kw)

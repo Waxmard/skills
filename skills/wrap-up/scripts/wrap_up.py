@@ -30,12 +30,13 @@ DOC_RE = re.compile(r"\.(md|mdx|rst|adoc)$")
 UI_RE = re.compile(r"\.(tsx|jsx|vue|svelte|css|scss|html)$")
 REQ_RE = re.compile(r"requirements.*\.txt$")
 MANIFESTS = {"package.json", "pyproject.toml", "Cargo.toml", "go.mod", "Gemfile"}
-LOCK_EXCLUDES = [
-    ":!*.lock", ":!package-lock.json", ":!pnpm-lock.yaml", ":!yarn.lock", ":!uv.lock",
-    ":!poetry.lock", ":!Cargo.lock", ":!go.sum", ":!Gemfile.lock",
-]
+LOCKFILES = (
+    "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "uv.lock",
+    "poetry.lock", "Cargo.lock", "go.sum", "Gemfile.lock",
+)
+LOCK_EXCLUDES = [f":!{n}" for n in ("*.lock", *LOCKFILES)]
 EXCLUDE_RE = re.compile(
-    r"(^|/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|uv\.lock|poetry\.lock|Cargo\.lock|go\.sum|Gemfile\.lock)$"
+    r"(^|/)(" + "|".join(map(re.escape, LOCKFILES)) + r")$"
     r"|\.lock$|(^|/)__snapshots__/|\.snap$"
     r"|(^|/)(dist|build|coverage|vendor|third_party|node_modules)/"
     r"|\.min\.|\.map$|\.gen\.|\.generated\."
@@ -158,11 +159,11 @@ def verdicts(f: dict) -> list[dict]:
         row(6, "skip", f"no doc files changed, small diff (+{A})")
 
     if f["bot_branches"] > 0 and not f["protected"]:
-        row(7, "RUN", f"{f['bot_branches']} unmerged {f['bot']} branches", INLINE_TIER)
+        row(7, "RUN", f"{f['bot_branches']} unmerged Dependabot branches", INLINE_TIER)
     elif f["protected"]:
         row(7, "skip", f"protected branch: triage refuses on `{f['branch']}`", INLINE_TIER)
     else:
-        row(7, "skip", f"no unmerged {f['bot']} branches", INLINE_TIER)
+        row(7, "skip", "no unmerged Dependabot branches", INLINE_TIER)
 
     age, since = f["correct_age"], f["correct_commits"]
     if age is None:
@@ -641,7 +642,7 @@ def collect_facts(top: str, missing: list[str]) -> dict:
         "repo_has_tests": any(TEST_RE.search(p) for p in tracked),
         "repo_has_ui": any(UI_RE.search(p) for p in tracked),
         "baseline": status, "uncommitted": uncommitted, "others": others,
-        "bot": "Dependabot", "bot_branches": bot_branches,
+        "bot_branches": bot_branches,
         "scope": scope, "installed": inst, "notes": notes,
         "correct_age": correct_age, "correct_commits": correct_commits,
     }

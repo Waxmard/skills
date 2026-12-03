@@ -88,9 +88,10 @@ class Normalize(unittest.TestCase):
         self.assertIsNone(r["after_me"])
 
     def test_issue_comment_and_review(self):
-        ic = g.normalize_issue_comment(
+        ic = g.normalize_flat(
             {"id": 55, "user": {"login": "me"}, "body": "note", "html_url": f"{URL}#issuecomment-55"},
             "me",
+            "issue",
         )
         self.assertEqual(
             (ic["id"], ic["comment_id"], ic["surface"], ic["kind"], ic["after_me"], ic["last_author"]),
@@ -99,9 +100,10 @@ class Normalize(unittest.TestCase):
         self.assertIsNone(ic["path"])
         self.assertIsNone(ic["resolved"])
 
-        rv = g.normalize_review(
+        rv = g.normalize_flat(
             {"id": 88, "user": None, "body": "summary", "html_url": f"{URL}#pullrequestreview-88"},
             "me",
+            "review",
         )
         self.assertEqual(
             (rv["id"], rv["comment_id"], rv["surface"], rv["author"], rv["kind"], rv["after_me"]),
@@ -270,16 +272,14 @@ class BuildRequest(unittest.TestCase):
 
 class FetchDiscussions(unittest.TestCase):
     def test_paginated_graphql_and_review_filtering(self):
-        p1 = '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"id":"T1"}]}}}}}\n'
-        p2 = '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"id":"T2"}]}}}}}'
+        p1 = {"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": [{"id": "T1"}]}}}}}
+        p2 = {"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": [{"id": "T2"}]}}}}}
         reviews = [
             [{"id": 1, "state": "PENDING", "body": "draft"}],
             [{"id": 2, "state": "COMMENTED", "body": "   "}, {"id": 3, "state": "CHANGES_REQUESTED", "body": "fix"}],
         ]
         issues = [[{"id": 4, "body": "hi"}]]
-        with mock.patch.object(g, "gh", return_value=p1 + p2), mock.patch.object(
-            g, "gh_json", side_effect=[issues, reviews]
-        ):
+        with mock.patch.object(g, "gh_json", side_effect=[[p1, p2], issues, reviews]):
             threads, got_issues, got_reviews = g.fetch_discussions("owner/repo", 7)
         self.assertEqual([t["id"] for t in threads], ["T1", "T2"])
         self.assertEqual(got_issues, [{"id": 4, "body": "hi"}])
