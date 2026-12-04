@@ -40,6 +40,7 @@ Runs on macOS and Linux (on Windows, use WSL).
 
 - `git` (also clones and pulls the mw-kit playbook)
 - `python3`, to run the playbook's `scope.py` resolver (stdlib only)
+- `gh` (optional), to read repo visibility, the number of people with write access, and merged PRs for the Step 1 repo facts; without it those facts are reported as unknown
 
 Install missing tools with the OS package manager (Homebrew on macOS; apt, dnf, or pacman on Linux) or the tool's official release binaries.
 
@@ -78,7 +79,7 @@ The plan JSON:
 - `preflight` — `{ok, repo}`; on failure `{ok:false, error}` (not a git repo / manifest missing).
 - `structure` — `{verdict: single_project|multi_component|ambiguous, ambiguous, manifests, root_orchestrator, component_dirs}`. `component_dirs` are the project roots found under the repo root; nested `targets`/`detect` are anchored there.
 - `state` — incremental-sync memory (see below): `{present, playbook_commit_now, playbook_commit_at_last_sync, last_sync, playbook_unchanged, settled_tools, stale_tools, new_tools, orphaned_tools, all_settled}`. Each `in_scope` row also carries a `state` block: `{decision, decided_at_commit, page_changed_since_decision, settled, reason?}`.
-- `in_scope` — one row per relevant page: `{tool, page, scope, tier, targets, targets_present, targets_missing, matched_detect, state}`. `targets_present` holds **resolved repo-relative paths** (root-first, component-prefixed in a monorepo, e.g. `fastapi/pyproject.toml`) while `targets_missing` holds the page's raw target strings; read the `targets_present` paths directly and never re-derive them from `targets`.
+- `in_scope` — one row per relevant page: `{tool, page, scope, tier, adopt_when, targets, targets_present, targets_missing, matched_detect, state}`. `targets_present` holds **resolved repo-relative paths** (root-first, component-prefixed in a monorepo, e.g. `fastapi/pyproject.toml`) while `targets_missing` holds the page's raw target strings; read the `targets_present` paths directly and never re-derive them from `targets`. `adopt_when` is the page's statement of which repos need the tool: a condition to check against the repo facts below, `always`, or `null` when the page's `detect` already implies the need.
 - `skipped` — `{tool, page, reason}` (`no detect match` / `single-project`).
 - `needs_ask` — questions the script refused to guess (`ambiguous structure`).
 - `warnings` — plan-coherence issues; surface any to the user.
@@ -102,12 +103,18 @@ Then:
 3. **Greenfield repo → scope in the planned stack by hand.** Detection is *presence*-based (`**/*.py`, `package.json`, `go.mod`), so a repo whose stack is **decided but not yet written** scopes as "no language" and every language page lands in `skipped` with `no detect match`. The signal: `structure.manifests` is empty **and** no language-scope page is in `in_scope`. Don't take that at face value on a near-empty repo — ask what stack it's being built in (check a design doc / README / the user's stated plan first), then pull that scope's pages in manually and compare them as ❌ missing. There is no resolver flag for this; the manual scope-in *is* the fix, so say plainly which pages you added and why.
 
 4. **Relay the scoped set** before diffing, from the JSON: in-scope tools and what was skipped + why. State single-project vs monorepo. When `state.present`, also name what's settled vs live: "Relevant: ruff, mypy, uv, pytest, lefthook, dependabot, releases-github. 5 settled since last sync (skipping); comparing 2 live: ruff (page changed), pytest (new). Skipped: node/* (no JS). Scoped as single-project."
+5. **Collect the repo facts the need checks use**, once, read-only:
+   - **What runs.** Every command in the Makefile, `package.json` scripts, `lefthook.yml`, and `.github/workflows/*.yml`. A tool, dependency, or config table is *used* only when one of these invokes it.
+   - **Who and where.** With `gh` and a GitHub remote: `gh repo view --json visibility,owner`, `gh api repos/{owner}/{repo} --jq .security_and_analysis`, `gh api repos/{owner}/{repo}/collaborators --jq length`, `gh pr list --state merged --limit 1`. From git: whether release tags exist (`git tag`). From the tree: whether a `Dockerfile` exists.
+   A fact you cannot read (no `gh`, no remote) is unknown: say so on the affected report line and leave that item unselected in Step 4.
 
 ## Step 2 — Compare
 
 **First, drop the settled rows.** Only compare `in_scope` rows where `state.settled` is false (new tools + ones whose page changed since the last decision). Settled rows are carried straight to the Step 3 "settled" line without a read.
 
 The resolver already told you, per page, which `targets` exist (`targets_present` / `targets_missing`). Use that to avoid needless reads — the `targets_present` paths are openable as-is, so a target listed there is read/edited at that path.
+
+**Need comes before tier.** For each live row with no targets present, check `adopt_when` against the Step 1 facts first. Condition not met → ➖ **not needed**: no page read and no offer, whatever the tier. `always` or `null` → no gate; classify as below. A row whose targets already exist skips this gate, because the repo already chose the tool.
 
 - **No targets present** → classify directly from `tier` without reading the page: ❌ **missing (baseline)** or ➕ **suggest (optional)**. (For `conventional-commits` and other target-less pages, judge by convention/commit history, not a file.)
 - **Some/all targets present** → this is the drift question. Read the page's canonical `## Config` block and the present target file(s), then classify match vs drift.
@@ -129,6 +136,7 @@ Each compare subagent is read-only: it reads the playbook page and the repo targ
 | ⚠️ **drift** | Tool is present but config differs from canonical. Show the specific deltas. |
 | ❌ **missing (baseline)** | `tier: baseline` page applies but the repo has no corresponding config. |
 | ➕ **suggest (optional)** | `tier: optional` page applies and could be adopted, but absence isn't a problem. |
+| ➖ **not needed** | The page's `adopt_when` condition does not hold for this repo. Not offered. |
 | 🔧 **local override** | Repo deliberately diverges (documented in its `AGENTS.md`, or an obvious project-specific reason). Flag, don't fight it. |
 
 Comparison notes:
@@ -136,12 +144,15 @@ Comparison notes:
 - For drift, report the **direction**: which keys the playbook adds, changes, or is stricter on. Quote both sides for changed values.
 - Versions matter: pinned tool versions (`mise.toml`, biome `$schema`, `target-version`, action pins) — note when the repo is behind the playbook, but treat newer-in-repo as fine (the playbook may just be stale).
 - Do not treat the playbook as a mandate. If the repo's choice looks intentional, classify it 🔧 and surface the tension rather than proposing a revert.
+- **`### Only when <condition>` blocks are conditional.** The diff target is the main `## Config` block plus only the conditional blocks whose condition holds for this repo. A conditional block whose condition does not hold is never drift when absent, and is never applied.
+- **Config nothing runs is not a match.** A dependency, config table, or script that no command from the Step 1 list invokes (coverage tables with no `--cov` anywhere, a check script no hook or CI step calls) is ⚠️: propose removing it, or wiring it if the user wants the tool. Never recommend keeping unused config because the playbook lists it.
+- **Read `## Gotchas` with `## Config`.** Gotchas carry conditions that change the right config for this repo (visibility, jobs to omit). Apply them to the diff target before classifying.
 
 ## Step 3 — Report
 
 Before reporting actionable items (`❌`, `⚠️`, `➕`) for any gate that can fail on existing code, dependencies, or imports (e.g. `no-comments`, `tach`, `uv-audit`, `mypy` strictness, `semgrep`/`trivy`), run a fast read-only impact check against the repo so you know the real adoption cost.
 
-Present a grouped summary the user can act on. One line per tool: status, target file(s), headline delta, **Recommendation** (`Adopt`, `Partial`, `Defer`, or `Decline`), and a one-sentence concrete repo impact note. Order: ❌ baseline-missing first, then ⚠️ drift, then ➕ suggestions, then ✅ matches (collapsed). Example:
+Present a grouped summary the user can act on. One line per tool: status, target file(s), headline delta, **Recommendation** (`Adopt`, `Partial`, `Defer`, or `Decline`), and a one-sentence concrete repo impact note. Order: ❌ baseline-missing first, then ⚠️ drift, then ➕ suggestions, then ✅ matches (collapsed), then ➖ not needed (collapsed, with the unmet condition). Every `Adopt` or `Partial` names what in this repo will use the tool: the command, CI step, hook, or reader. If you cannot name one, recommend `Decline`. Example:
 
 ```
 ❌ security      .github/workflows/security.yml — no scanning workflow (playbook: semgrep + trivy fs/image) | Adopt — zero findings locally; low-risk CI addition
@@ -149,6 +160,7 @@ Present a grouped summary the user can act on. One line per tool: status, target
 ⚠️ mise          mise.toml — python pinned 3.10, playbook 3.11 | Defer — runtime bump should land in its own PR
 ➕ tach          (optional) no module-boundary enforcement — app/ has 6 layers | Defer — 9 top-level import cycles require a dedicated refactor
 ✅ uv, mypy, lefthook — aligned
+➖ codeowners, releases-github — not needed: one person has write access; nothing is released. Name one to adopt it anyway.
 💤 pytest, uv, dependabot — settled since last sync (2026-06-01), page unchanged
 ```
 
@@ -157,12 +169,13 @@ The 💤 line is the settled rows you skipped — list them so the user sees the
 ## Step 4 — Decide
 
 Ask which to apply. Carry each tool's recommendation and impact note in its choice label, and preselect only low-risk `Adopt` items (never `Decline`/`Defer` items or refactors). Preserve the report-only path and allow partial adjustments for `⚠️` drift items.
+Do not list ➖ items as choices; the user adopts one by naming it.
 
 ## Step 5 — Apply
 
 For all chosen items:
 
-1. Re-read the canonical block from the page and the current target file.
+1. Re-read the page's `## Config` (the main block plus the `### Only when` blocks that apply) and its `## Gotchas`, then the current target file.
 2. **Merge, don't clobber.** Bring the playbook's opinionated values into the repo's existing config; preserve repo-specific keys (extra deps, project name, custom scripts, local ignores). Whole-file targets with no existing file → create from the canonical block, adjusted to the repo (paths, project name, roots like `fastapi/` → the repo's actual layout).
 3. Apply working-tree file changes directly by editing existing files in place (fragment merge) or writing a new file (new whole file). Do **not** print proposed file contents or diffs in chat, and do **not** ask for per-file confirmation: the user reviews applied edits in their editor or via `git diff`.
    - **`agent-instructions` is filesystem plumbing, not a config merge.** `AGENTS.md` is the only instructions file. A `CLAUDE.md` symlink to it → `rm` it. A real `CLAUDE.md` and no `AGENTS.md` → `mv CLAUDE.md AGENTS.md` (Bash, confirm first; plain `mv`, not `git mv` — staging stays the user's job). A real `CLAUDE.md` beside a real `AGENTS.md` → surface the conflict instead of clobbering; let the user pick which content wins, then delete `CLAUDE.md`. Never Write a second copy, and add a symlink only for an agent the user names that doesn't read `AGENTS.md`. A repo that *generates* both files from a template is ⚠️ drift, not satisfied: propose collapsing it to `AGENTS.md` and deleting whatever existed only to duplicate the guide — the template, the build script, its `make` targets, the CI staleness gate, the pre-commit hook. Scope that carefully before proposing it: a generator that also renders genuinely different documents (a README from partials) stays, minus the agent guides; one whose remaining outputs are 1:1 copies goes entirely.
@@ -196,13 +209,14 @@ Write `.tooling-sync.json` at the repo root. Schema:
 
 Rules for building it:
 
-- **`decision` per tool, only for tools you evaluated this run** (live rows): `synced` (applied, or already aligned ✅), `declined` (user chose not to adopt a ❌/⚠️/➕), or `override` (🔧 deliberate local divergence). A `reason` is required for `declined`/`override`, optional for `synced`.
+- **`decision` per tool, only for tools you evaluated this run** (live rows): `synced` (applied, or already aligned ✅), `declined` (user chose not to adopt a ❌/⚠️/➕, also used for every ➖ row with reason `not needed: <the unmet condition>`, recorded without asking), or `override` (🔧 deliberate local divergence). A `reason` is required for `declined`/`override`, optional for `synced`.
 - **`playbook_commit` = the current mw-kit HEAD** (`state.playbook_commit_now`) for every tool you touched — that's the page version the decision was made against, and what the next run diffs from.
 - **Carry settled rows forward unchanged.** Start from the existing `tools` map (the plan's per-row `state` already gave you each prior record); only overwrite the entries you re-evaluated. Don't drop or re-stamp settled tools — their original `playbook_commit` is what keeps page-change detection honest.
 - Set top-level `last_sync` to today and `playbook_commit` to the same HEAD.
 - **Don't list out-of-scope or skipped tools.** Only in-scope tools get records.
 - **Delete every tool in `state.orphaned_tools`** while carrying the settled rows forward — its page is gone, so keeping the record means it never surfaces again. Say which ones you dropped. Deleting the record does not delete the artifact: if the report surfaced a leftover workflow/config for that orphan and the user approved, that removal is a separate Step 5 edit, not part of this write.
 - On a report-only run where the user applied nothing: still write the file — record everything you compared (✅ as `synced`, the rest the user explicitly declined; if they didn't rule on an item, leave it out so it stays live next run).
+  ➖ rows are the exception: always record them. `full` mode re-checks them, so a repo that later gains collaborators or releases gets the offer then.
 
 Do not dump the file contents in chat; mention that `.tooling-sync.json` was updated and is part of what to commit.
 
