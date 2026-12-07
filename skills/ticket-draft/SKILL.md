@@ -26,7 +26,7 @@ Install missing tools with the OS package manager (Homebrew on macOS; apt, dnf, 
 
 Find out which tracker and project the ticket goes to. If it's unclear, ask. Then pull 10–20 recent tickets the user wrote there, so the voice and weights match. Tracker commands, known scales, title examples, and repo path conventions live in `references/<tracker>-<project>.md`. Those files are local to this machine and never synced; read the matching one. Before pulling them, check the tracker's CLI with `command -v <cli>` (plus `gh auth status` for GitHub issues). If it fails, stop and tell the user what to install, configure, or log in to.
 
-No reference for the tracker yet? Use its CLI (`gh issue list`, etc.) to read recent tickets, then add a `references/<tracker>-<project>.md` with what you learned. Do not inherit native-field duplicates or repeated boilerplate from older tickets (`priority::*` labels, `**Story Points**: N` body lines, bare inline blocker lists, or repo-wide architecture/wiki footers already linked from README).
+No reference for the tracker yet? Use its CLI (`gh issue list`, etc.) to read recent tickets, then add a `references/<tracker>-<project>.md` with what you learned (a tracker-wide file such as `references/github-issues.md` with a repo map can cover multiple solo repos). Do not inherit native-field duplicates or repeated boilerplate from older tickets (`priority::*` labels, `**Story Points**: N` body lines, bare inline blocker lists, or repo-wide architecture/wiki footers already linked from README).
 
 ## Merge & readiness first
 
@@ -49,7 +49,7 @@ Enforce the SOP readiness gate before drafting:
 
 ## Description (compact SOP default)
 
-Write in plain, concise language so an unfamiliar teammate understands the goal and why it matters, while leaving room to decide how to build it. Credit the reporter or requester by first name when known (e.g. "Sam asked…", "From Sam:"); never write `"a user"` if the name is known, and ask if unknown.
+Write in plain, concise language so an unfamiliar teammate understands the goal and why it matters, while leaving room to decide how to build it. Credit the reporter or requester by first name when known (e.g. "Sam asked…", "From Sam:"); never write `"a user"` if the name is known, and ask if unknown. On solo/personal repos where the user is the reporter, skip asking who reported it and do not credit the user by name.
 
 Use this compact section layout inside the ticket description body:
 
@@ -95,7 +95,7 @@ Formatting:
 
 ## Sizing, ownership & breakdown
 
-- **Weight (Story Points)**: Use the scale the project already uses (story points, Linear estimate); the project's reference file has it. Default Fibonacci scale when there's no history:
+- **Weight (Story Points)**: Only propose or set a weight when the project's reference or recent issues use weights (story points, Linear estimate, `weight::*` labels); omit Weight when a repo does not track weights. When weights apply, use the project's scale (default Fibonacci when there's no history):
   - **0**: overtaken by events (OBE), closed with no work.
   - **1**: one small change in one place (a config value, a button, an env var).
   - **2**: a small, well-scoped build or a testing pass.
@@ -103,7 +103,7 @@ Formatting:
   - **5**: a cross-cutting or murky bug, LLM/agent behavior debugging, or a cleanup/migration.
   - **8**: large or vague, needs design or stakeholder input.
   Never go above 8. If merged scope would push a ticket past 8, use 8. Suggest one number and cite one or two comparable tickets in a short line. Agent/prompt behavior bugs skew higher because they need prod iteration to verify.
-- **Primary POC / Alternate POC**: Identify one accountable primary owner (Assignee) and one backup owner (the Alternate POC, set as the ticket's **Reporter**), plus specialist contributors if needed. Every ticket always has a Reporter, Tasks included, and the Reporter must never be the same person as the Assignee. If the Alternate POC is unknown and the user (the person filing) is not the Assignee, set the user as Reporter and show it as `Reporter: <user> (default)` in the draft metadata; if the user is the Assignee, ask for an Alternate POC.
+- **Primary POC / Alternate POC**: On team trackers, identify one accountable primary owner (Assignee) and one backup owner (the Alternate POC, set as the ticket's **Reporter**), plus specialist contributors if needed. Every team ticket has a Reporter, Tasks included, and the Reporter must never be the same person as the Assignee. If the Alternate POC is unknown and the user (the person filing) is not the Assignee, set the user as Reporter and show it as `Reporter: <user> (default)` in the draft metadata; if the user is the Assignee, ask for an Alternate POC. On solo repos (or when the reference marks the tracker as solo), omit Alternate POC and Reporter prompts and leave Assignee blank unless requested.
 - **Target date / milestone** (when applicable): State the date and whether it is fixed (external commitment/event) or preferred.
 - **Subtasks / work breakdown** (when applicable): If a ticket is large (`5`–`8` SP or spans multiple independently verifiable phases), list concrete subtasks with owners/estimates so progress is trackable without an opaque monolith.
 
@@ -132,14 +132,14 @@ When the user asks for an intake form, intake doc, or TPM review document, outpu
 Give each draft as plain blocks ready to review or paste:
 1. **Title** (`Verb + deliverable + scope`)
 2. **Description** (compact SOP format by default, or the 2-table intake form if requested)
-3. **Planned metadata**: `Type`, `Parent / Initiative`, `Primary POC (Assignee)`, `Reporter (Alternate POC)`, `Weight (SP)`, `Labels`, `Sprint / Iteration / Milestone`, `Target date` (if any), `Subtasks` (if any), and `Links` (blocking dependencies only, with direction, e.g. `Blocked by KEY-123`; omit when none). Only when the tracker has no settable reporter, append an "Alternate POC: <name>" line above the Acceptance criteria heading.
+3. **Planned metadata**: `Type`, `Parent / Initiative`, `Primary POC (Assignee)`, `Reporter (Alternate POC)`, `Weight (SP)`, `Labels`, `Sprint / Iteration / Milestone`, `Target date` (if any), `Subtasks` (if any), and `Links` (blocking dependencies only, with direction, e.g. `Blocked by KEY-123`; omit when none). Omit fields the tracker or project does not use (for example `Parent / Initiative`, `Reporter`, `Weight`, or `Sprint / Iteration / Milestone` on a solo GitHub repo with no milestones or weights). Only when a team tracker has no settable reporter, append an "Alternate POC: <name>" line above the Acceptance criteria heading.
 
 Then offer to post. If the user agrees, post one ticket at a time:
 1. Re-check the tracker for tickets created since drafting; if one now covers a draft, merge into it or skip the draft.
-2. Show the draft with its metadata and ask the user: Post / Skip / Post without links. In the same question, ask whether it goes in the current sprint, iteration, or milestone, naming it; never assume either answer.
+2. Show the draft with its metadata and ask the user: Post / Skip / Post without links. Ask whether it goes in the current sprint, iteration, or milestone (naming it) only when the project has an active sprint, iteration, or open milestone; skip that question otherwise. Never assume either answer.
 3. On Post, create it with every field the CLI can set (including weight, parent, assignee when known, and labels); create any confirmed subtasks; create the blocking links; add it to the sprint, iteration, or milestone only if the user said so; and report the key.
 
-Merges follow the same confirm-first flow: comment on the target, move any blocking links that still apply to the target, then delete the merged-away ticket only if the user agrees. Never create, edit, or delete tickets without that per-ticket confirmation.
+Merges follow the same confirm-first flow: comment on the target, move any blocking links that still apply to the target, then delete the merged-away ticket (or close it with `gh issue close` on trackers without delete) only if the user agrees. Never create, edit, close, or delete tickets without that per-ticket confirmation.
 
 Before changing any existing ticket (comment, link, edit, sprint, iteration, or milestone move, delete, close), check the ticket's assignee via the tracker CLI (or its reference). If it's assigned to anyone other than the user, or the check fails, ask a second, separate question after the per-ticket confirmation. Name the ticket, its assignee, and every change planned for it in one question (e.g. "KEY-123 is assigned to Sam Lee. Comment and move 1 link anyway?"). Offer "Don't touch, give me the text" first, as the default, then "<changes> anyway". On "Don't touch", print the comment or change for the user to apply and move to the next ticket. Unassigned tickets and the user's own tickets need only the per-ticket confirmation.
 

@@ -2,8 +2,9 @@
 name: pr-review-toolkit
 description: >-
   Use when reviewing a PR, branch diff, or local changes for bugs,
-  regressions, silent failures, test gaps, and broken callers (lean, default,
-  or full mode). Single-pass code review; not for judging existing review
+  regressions, silent failures, test gaps, broken callers, and linked-issue
+  acceptance criteria (lean, default, or full mode). Single-pass code review;
+  not for judging existing review
   comments (address-review-comments) or posting findings (post-pr-review).
   Trigger: "review this PR", "review my branch", "review the
   diff", "code review", "check my changes before opening a PR", or
@@ -17,7 +18,7 @@ Review a Pull Request (GitHub) or local branch diff in one pass. Read the diff o
 Runs on macOS and Linux (on Windows, use WSL).
 
 - `git`
-- `gh` (GitHub PR source), logged in; not needed for a local branch review
+- `gh` (GitHub PR source and linked-issue checks), logged in; not needed for a local branch review without issue refs
 
 Install missing tools with the OS package manager (Homebrew on macOS; apt, dnf, or pacman on Linux) or the tool's official release binaries.
 
@@ -65,6 +66,15 @@ Missing git: stop. For a PR source, step 2 needs `gh` installed and logged in (`
    - the memo's `mb` differs from `$mb` (rebase, or base merged in).
 
    Otherwise run a **delta** review: review `git diff <memo tree> <tree>`, using the full diff only as context. Report findings only on lines in the delta, unless a change there breaks code elsewhere in the full diff. If the delta is empty, re-print `findings.md` under the line `No changes since last review; reply `full` to re-review.` and stop.
+7. **Linked issues** (`default` and `full` only). Skip in `lean`, or when `gh` is unavailable and no issue text was supplied. When reviewing a GitHub PR (current branch or `--pr <num>`), fetch linked closing issues and PR body in one call:
+   ```bash
+   gh pr view [<num>] --json body,closingIssuesReferences
+   ```
+   Collect issues from `closingIssuesReferences` (each entry has `number`, `url`, and `repository`) plus any `#<num>`, `<owner/repo>#<num>`, or GitHub issue URL explicitly passed by the caller or referenced in `body`. Cap at 3 issues, preferring `closingIssuesReferences` and caller-supplied refs, and fetch each with:
+   ```bash
+   gh issue view <url-or-num> [-R <owner/repo>] --json number,title,body,url
+   ```
+   Read each issue's acceptance criteria, explicit exclusions, and required PR deliverables before starting the review pass. If no linked issue resolves, skip the acceptance criteria check; never search across repos or guess from branch names.
 
 ## 2. Review pass
 
@@ -77,6 +87,7 @@ Walk the diff once, file by file, and apply every check the mode enables at the 
 | Test gaps | yes | yes | yes |
 | Tests to delete, new e2e specs | no | yes | yes |
 | Contract breaks | no | 1 hop | up to 3 hops |
+| Acceptance criteria | no | yes | yes |
 | Comment rot | no | yes | yes |
 | Type design | no | no | yes |
 | Missing rationale | no | no | yes |
@@ -90,6 +101,7 @@ Walk the diff once, file by file, and apply every check the mode enables at the 
 - **New e2e specs** `[Tests]` (Important, *Fix*: delete unless the user asked for this spec; confirm with the user): any Playwright, Cypress, or mocked-fixture e2e spec added in the diff.
 - Test checks cover only tests and code in the diff, never pre-existing tests outside it (broader pruning belongs to `test-audit`).
 - **Contract breaks** `[Contract]`: only when a hunk changes a contract: an exported signature, return or raise behavior, a schema, a wire/JSON field, a config key, a CLI flag, or an env var. Grep its direct consumers and read only the matching lines. In `full`, follow the consumers that change behavior for up to 3 hops. Report breakage that lands outside the diff. In `full`, also check the consumers a symbol search misses: stored rows and DB columns, JSON that another service or language reads, feature flags, and the pinned version of a library the hunk relies on (read its source, not its docs).
+- **Acceptance criteria** `[Requirement]`: when step 1.7 resolved linked issue(s), check each concrete acceptance criterion, explicit exclusion, and required PR artifact (such as a documented design check or migration note) against the diff and PR description. Report only unmet, partially wired, or contradicted requirements; never print a passing checklist. Mark missing or broken core behavior Critical; mark secondary gaps or missing PR deliverables Important. Anchor to the relevant changed line when one exists, or use `PR description` / `<general>` when the gap has no single diff line.
 - **Comment rot** `[Comment]`: a comment in or next to a hunk that contradicts the changed code or describes removed behavior. Redundant or excess comments belong to `docs-audit`; never report them here.
 - **Type design** `[Types]`: illegal states made representable, constructors that skip invariant checks, leaked mutable internals, runtime checks where the type system could enforce the rule.
 - **Missing rationale** `[Rationale]`: request a comment only when essential rationale for a non-obvious algorithm, security constraint, or business rule cannot be recovered from the code or existing documentation. Repository comment policy takes precedence.
@@ -106,7 +118,7 @@ Rules for every check:
 
 `lean` and default always run inline, with no subagents: a subagent re-reads the diff it is given, so fan-out multiplies the input cost.
 
-`full` with more than 30 files or 1500 changed lines after step 1.4's exclusions: group the files by top-level directory (at most 15 files per group) and spawn one subagent per group, each applying every `full` check to its files only. Then run the contract-break check across groups yourself and merge the reports, dropping duplicates.
+`full` with more than 30 files or 1500 changed lines after step 1.4's exclusions: group the files by top-level directory (at most 15 files per group) and spawn one subagent per group, each applying every `full` check to its files only. Then run the contract-break and acceptance-criteria checks across groups yourself and merge the reports, dropping duplicates.
 
 ## Harness notes
 
@@ -121,7 +133,7 @@ Rules for every check:
 ```markdown
 # PR Review Summary
 
-Mode: <lean|default|full> · <full|delta> · <N> files vs <base> · excluded: <paths or "none">
+Mode: <lean|default|full> · <full|delta> · <N> files vs <base> · excluded: <paths or "none">[ · issues: <refs>]
 
 ## Critical (must fix before merge)
 - **`<file>:<line>`**: [Bug] Description of issue.
@@ -137,6 +149,8 @@ Mode: <lean|default|full> · <full|delta> · <N> files vs <base> · excluded: <p
 - **`<file>:<line>`**: [Comment] Description and suggestion.
   - *Fix*: Concrete change.
 ```
+
+Omit ` · issues: <refs>` when step 1.7 was skipped or resolved no issues.
 
 Suggestions: none in `lean` (omit the section); at most 3 in default, each with a *Fix*; uncapped in `full`. Omit any empty section. Never list suspicions you checked and dropped.
 
