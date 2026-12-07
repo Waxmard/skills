@@ -139,7 +139,7 @@ For non-anchored comments, drop the `` `file:line` `` segment.
 
 Wrap the trailing url in angle brackets (`<https://…>`). A bare url line repeats near-verbatim across comments (only the numeric note id changes), which can trip agent harness stream-loop guards and retry the turn forever; a line ending in `>` is skipped by those guards and still renders as a link.
 
-**Write the reason as a reply, not a verdict.** The label / `file:line` / url are scaffolding for the user; the prose between them must stand alone as something they can paste straight onto the thread as a response to that reviewer. So: address the reviewer in the user's voice ("Good catch, but …" / "It is logged — …" / "Half right."), not the user in yours ("the bot misreads …" / "comment is wrong about …"). No verdict word inside the prose, no third-person reference to "the comment." Stay honest to the verdict — a `disagree` pushes back, a `partial` concedes the half that lands, a `needs-info` states what's missing or asks the question.
+**Write the reason as a reply, not a verdict.** The label / `file:line` / url are scaffolding for the user; the prose between them must stand alone as something they can paste straight onto the thread as a response to that reviewer. So: address the reviewer in the user's voice ("Moving that before …" / "It is logged — …" / "That part lands, but …"), not the user in yours ("the bot misreads …" / "comment is wrong about …"). No verdict word inside the prose, no third-person reference to "the comment." Stay honest to the verdict — a `disagree` pushes back, a `partial` concedes the half that lands, a `needs-info` states what's missing or asks the question.
 
 **Reply style**
 
@@ -151,7 +151,7 @@ Wrap the trailing url in angle brackets (`<https://…>`). A bare url line repea
   - Before emitting, run `git show <sha>:<path>` for each link and check the lines match the claim. Fix or drop a link that doesn't.
 - **Scaffolding stays plain:** the header `` `<file>:<line>` `` and the trailing `<url>` are for the user; never wrap them in `[text](…)` link syntax. Links go only in the reply prose.
 - **Proof over assertion:** a `disagree` or `answer` that rests on behavior outside the diffed line traces the hops in one clause, with a link at each. One that rests on a command you ran quotes the command and the decisive output line.
-- **Tone:** concrete, practical effect first. No hedging filler, no praise beyond a short opener like "Good catch, but", no "as discussed", no restating the reviewer's words back to them.
+- **Tone:** concrete, practical effect first. No praise or pleasantry openers ("Good catch", "Great point", "Nice find", "Right on both counts", "Fair point", "Thanks for catching"), no hedging filler, no "as discussed", no restating the reviewer's words back to them.
 
 Emit the reply inside a fenced block tagged `markdown`, with no blockquote and no indent inside it. Rendered markdown strips the backticks and link URLs the user needs to paste. Use a four-backtick fence if the reply contains a triple-backtick fence.
 
@@ -171,7 +171,7 @@ Duplicate `### Heading` collapse is already handled by the set-based diff [_pr_r
 **4. agree** — `_pr_render.py:112` (@copilot)
 
 ```markdown
-Right on both counts — the `existing == updated` short-circuit belongs before `_parse_sections` [_pr_render.py:112](https://github.com/o/r/blob/abc1234/_pr_render.py#L112), and the empty-string case (`not existing.strip()`) returns `""` so `main()` prints no summary banner. Adding a stderr hint for that.
+Moving the `existing == updated` short-circuit before `_parse_sections` [_pr_render.py:112](https://github.com/o/r/blob/abc1234/_pr_render.py#L112); the empty-string case (`not existing.strip()`) returns `""` so `main()` prints no summary banner, so adding a stderr hint for that too.
 ```
 
 <https://github.com/...>
@@ -179,7 +179,7 @@ Right on both counts — the `existing == updated` short-circuit belongs before 
 **5. partial** — `_pr_render.py:38` (@claude)
 
 ```markdown
-Agreed `n=9999` is a magic number. But `max(len(a), len(b))` still leaves a bounded window [_pr_render.py:38](https://github.com/o/r/blob/abc1234/_pr_render.py#L38) — going with `n=sys.maxsize`, or dropping to a single-pass walk.
+`n=9999` is a magic number, though `max(len(a), len(b))` still leaves a bounded window [_pr_render.py:38](https://github.com/o/r/blob/abc1234/_pr_render.py#L38) — going with `n=sys.maxsize`, or dropping to a single-pass walk.
 ```
 
 <https://github.com/...>
