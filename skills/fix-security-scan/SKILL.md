@@ -116,7 +116,7 @@ Bump only the vulnerable package to at least the Fixed Version with the ecosyste
 
 ### 2e. Trivy suppression
 
-Use this only when there is no fix, or for a confirmed false positive. **Get the user's OK for each entry**, then add it to the ignore file the job passes via `--ignorefile` (default `.trivyignore` or `.trivyignore.yaml`), in that file's existing format, with a reason and an expiry of today + 30 days, so a fix that ships forces a re-check.
+Use this only when there is no fix, or for a confirmed false positive. **Get the user's OK for each entry**. If the CI job already passes `--ignorefile`, append to that file in its existing format; if the job passes no `--ignorefile`, create `.trivyignore.yaml` (with `statement` and `expired_at` set to today + 30 days) and add `--ignorefile .trivyignore.yaml` to the Trivy CI command, so a fix that ships forces a re-check. Do not ship an empty `.trivyignore.yaml`.
 
 ## Step 3 — Verify locally with CI's exact commands
 
