@@ -93,7 +93,7 @@ Formatting:
 - **Outcome, not implementation:** Productive ambiguity is good. State the problem, desired outcome, and hard constraints (security, compliance, external contracts), and let the assignee choose the approach, tooling, and internal details. Never paste an implementation plan or PR diff summary into a ticket: omit build recipes, internal schemas or config details, and file-by-file change lists unless a fixed external contract requires them.
 - Keep length tight: treat `~60 words` above Acceptance criteria (at most 4 Background bullets and one Desired-state bullet) and `at most 5 acceptance criteria` (one line each, one per distinct outcome) as **ceilings, not targets**; shorter is better. For broad, improvement, or exploratory tickets, use 1–3 high-level outcome checks (or omit `### Acceptance criteria` and any unused headings) when a rigid checklist would over-constrain the assignee.
 - Background states what the requester saw, one bullet per problem. Leave out root-cause guesses, evidence trails, cleanup caveats, and answers to side questions; they go in the chat reply or a Task.
-- When editing an existing ticket's scope in place, update the existing sections directly instead of appending dated changelog headings (`### Scope (YYYY-MM-DD)`).
+- When editing an existing ticket's scope in place, update the existing sections directly instead of appending dated changelog headings (`### Scope (YYYY-MM-DD)`), and post a short comment noting what changed and why so watchers are not surprised.
 
 ## Sizing, ownership & breakdown
 

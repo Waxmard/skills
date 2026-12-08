@@ -3,11 +3,11 @@ name: plain-writing
 description: >-
   Use when drafting, rewriting, or simplifying prose a person will read:
   Slack/Jira/email messages, status/sprint updates, customer notes, slides,
-  wiki pages, PR comments, and review write-ups. Keeps text plain, short,
-  sourced, and ready to send; for repo docs (READMEs, CHANGELOGs, API docs),
-  load docs-style. Trigger: "write this up", "draft a message", "for Slack",
-  "for the slide", "make this simpler", "too wordy", "reword", or
-  /plain-writing.
+  wiki pages, PR descriptions, PR comments, and review write-ups. Keeps text
+  plain, short, sourced, and ready to send; for repo docs (READMEs,
+  CHANGELOGs, API docs), load docs-style. Trigger: "write this up", "draft a
+  message", "for Slack", "for the slide", "make this simpler", "too wordy",
+  "reword", or /plain-writing.
 ---
 
 # Plain writing
@@ -59,7 +59,8 @@ The goal is text the user can send on the first try. Every rule here comes from 
 | Channel | Shape |
 |---|---|
 | Chat reply to the user | The answer first, in one or two sentences, then only the detail they need to act. No headers for short answers. End with the one decision or next step if there is one. |
-| Slack, Teams, Jira or PR comment, email | Paste-ready plain text: short paragraphs or `-` bullets, no headers, no tables, no nested lists, no HTML. Under about 150 words unless asked for more. In Jira or PR comments, omit status echoes ("Ready for review", "In progress") and other fields the ticket already displays. |
+| Slack, Teams, Jira or PR comment, email | Paste-ready plain text: short paragraphs or `-` bullets, no headers, no tables, no nested lists, no HTML. Under about 150 words unless asked for more. In Jira or PR comments, omit status echoes ("Ready for review", "In progress"), fields the ticket already displays, and activity the forge timeline already shows. |
+| PR description | Short summary of what changed and why (context the diff does not show), plus any out-of-band step reviewers cannot see in git. Omit status echoes ("Ready for review") and activity the forge timeline already shows (pipeline results, bot run output, approval state, or checklists of steps already done). |
 | Spike or investigation comment (Jira or GitHub) | A 2 to 3 line **Bottom line** first, then one short bullet group per question (gap, recommended direction, hard constraints) and links to follow-up tickets. Keep it around 250 to 400 words; leave out code walkthroughs, column lists, and wide tables unless asked. |
 | Slide | One line per bullet (about 110 characters including the label), labels in bold, no full sentences of explanation, no personality, no thanks lines. The speaker elaborates. Put notes that must not appear on the slide on separate `>` lines. |
 | Status or sprint update | A TL;DR block first: one bold-labeled bullet per workstream, with the owner's name in parentheses and what shipped or what is next. Detail sections after, if any. Status words from a fixed set (Shipped, In review, In progress, Blocked). |
