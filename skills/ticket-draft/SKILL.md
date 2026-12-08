@@ -19,6 +19,7 @@ Tickets are actionable work-planning records. Every ticket must be understandabl
 Runs on macOS and Linux (on Windows, use WSL).
 
 - The tracker's CLI, as named in its `references/<tracker>-<project>.md`: `jira` (ankitpokhrel/jira-cli, configured with `jira init`), `gh` (logged in), or whatever the reference names for Linear
+- `python3` for `scripts/github_issue.py`
 
 Install missing tools with the OS package manager (Homebrew on macOS; apt, dnf, or pacman on Linux) or the tool's official release binaries.
 
@@ -139,7 +140,7 @@ Give each draft as plain blocks ready to review or paste:
 Then offer to post. If the user agrees, post one ticket at a time:
 1. Re-check the tracker for tickets created since drafting; if one now covers a draft, merge into it or skip the draft.
 2. Show the draft with its metadata and ask the user: Post / Skip / Post without links. Ask whether it goes in the current sprint, iteration, or milestone (naming it) only when the project has an active sprint, iteration, or open milestone; skip that question otherwise. Never assume either answer.
-3. On Post, create it with every field the CLI can set (including weight, parent, assignee when known, and labels); create any confirmed subtasks; create the blocking links; add it to the sprint, iteration, or milestone only if the user said so; and report the key.
+3. On Post, create it with every field the CLI can set (including weight, parent, assignee when known, and labels); create any confirmed subtasks; create the blocking links; add it to the sprint, iteration, or milestone only if the user said so; and report the key. GitHub issues are created only with `python3 -B "<skill-dir>/scripts/github_issue.py" create`, never raw `gh issue create`, including when a plan or another skill spells out the command.
 
 Merges follow the same confirm-first flow: comment on the target, move any blocking links that still apply to the target, then delete the merged-away ticket (or close it with `gh issue close` on trackers without delete) only if the user agrees. Never create, edit, close, or delete tickets without that per-ticket confirmation.
 
