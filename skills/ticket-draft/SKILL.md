@@ -52,7 +52,7 @@ Enforce the SOP readiness gate before drafting:
 
 ## Description (compact SOP default)
 
-Write in plain, concise language so an unfamiliar teammate understands the goal and why it matters, while leaving room to decide how to build it. Credit the reporter or requester by first name when known (e.g. "Sam asked…", "From Sam:"); never write `"a user"` if the name is known, and ask if unknown. On solo/personal repos where the user is the reporter, skip asking who reported it and do not credit the user by name.
+Write in plain, concise language so an unfamiliar teammate understands the goal and why it matters, while leaving room to decide how to build it. When someone other than the user filing the ticket reported or requested it, credit them by first name (e.g. "Sam asked…", "From Sam:"); never write `"a user"` if the name is known. Never credit the user filing the ticket by name in the description ("<User> requested…", "<User> wants…") — the tracker already records them as the author/reporter.
 
 Use this compact section layout inside the ticket description body:
 
