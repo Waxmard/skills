@@ -9,7 +9,7 @@ description: >
   "respond to threads", "post replies", or /address-review-comments.
 ---
 
-Pull every review comment on the current branch's open PR and judge each by reading the code, as a terse per-comment verdict with a reply ready to post on the thread.
+Pull every review comment on the current branch's open PR, judge each against the live code, and present an action-grouped summary (questions, decisions, draft replies for threads keeping code as-is, and a one-line fix list for agreed changes).
 
 The verdict run posts nothing, resolves nothing and edits nothing; replies are posted only through **Respond → Draft and post**.
 
@@ -36,7 +36,7 @@ If anything prints, stop and tell the user what to install. Step 3 checks `gh`'s
 1. Confirm CWD is in a git repo: `git rev-parse --git-dir`. If not, stop.
 2. Read current branch: `git rev-parse --abbrev-ref HEAD`. Any branch is allowed regardless of its base/target — the gate is whether a PR exists (step 4), not the branch name. A branch like `dev` may have an open `dev → main` PR; review it the same as any other.
 3. Verify `gh` is authed: `gh auth status` (must succeed).
-4. Resolve PR: run `gh pr view [<num>|<branch>] --json number,url,headRefName,baseRefName,state,headRefOid,baseRefOid` (omit the selector for `HEAD`, pass `<num>` for `--pr <num>`, or pass `<branch>` for `--branch <name>`). Fail if no PR. Record `number`, `headRefName`, `head_sha` = `headRefOid`, `base_sha` = `baseRefOid`, and `blob_base` = `url` minus the trailing `/pull/<n>` (e.g. `https://github.com/o/r`). If state is not `OPEN`, warn but continue (user may still want feedback on a merged PR). Fetch the PR head so `git show <head_sha>:<path>` works locally, fork PRs included: `git fetch origin pull/<n>/head <baseRefName>`, then set `base_sha` = `git merge-base <baseRefOid> <head_sha>` (`baseRefOid` is the base branch tip). If the fetch fails, continue without links: replies use plain backticked `` `file:line` ``, and say once, before the verdicts, that links were skipped.
+4. Resolve PR: run `gh pr view [<num>|<branch>] --json number,url,headRefName,baseRefName,state,headRefOid,baseRefOid` (omit the selector for `HEAD`, pass `<num>` for `--pr <num>`, or pass `<branch>` for `--branch <name>`). Fail if no PR. Record `number`, `headRefName`, `head_sha` = `headRefOid`, `base_sha` = `baseRefOid`, and `blob_base` = `url` minus the trailing `/pull/<n>` (e.g. `https://github.com/o/r`). If state is not `OPEN`, warn but continue (user may still want feedback on a merged PR). Fetch the PR head so `git show <head_sha>:<path>` works locally, fork PRs included: `git fetch origin pull/<n>/head <baseRefName>`, then set `base_sha` = `git merge-base <baseRefOid> <head_sha>` (`baseRefOid` is the base branch tip). If the fetch fails, Stage 2 replies stay with plain backticked `` `file:line` `` (note once before posting that links were skipped).
 
 ## Fetch comments
 
@@ -88,15 +88,15 @@ Each comment is judged independently by reading the live code — there is no sh
 
 **Dispatch rule:**
 - **< 4 in-scope comments**, or all comments in one group: judge them inline yourself, in order.
-- **Otherwise**, split bot summary comments into sub-bullets (`5a`, `5b`, …) first, then group by `path`: a sub-bullet joins the group of the file it cites, and all unanchored comments form one group. Split any group over 6 comments into chunks of 6. Spawn one subagent per group in one batch (see Harness notes), on a mid-tier model where the harness lets you choose. Each runs steps 1 to 3 for every comment in its group, reading each file once, and returns **only** its verdict lines, one per comment, in comment order. Collect the lines, group and order them per step 3, then do the tally (step 4) yourself.
+- **Otherwise**, split bot summary comments into sub-bullets (`5a`, `5b`, …) first, then group by `path`: a sub-bullet joins the group of the file it cites, and all unanchored comments form one group. Split any group over 6 comments into chunks of 6. Spawn one subagent per group in one batch (see Harness notes), on a mid-tier model where the harness lets you choose. Each runs steps 1 to 3 for every comment in its group, reading each file once, and returns **only** its verdict entries in comment order: verdict, 3–5 word topic tag, and either a one-clause fix summary (`agree`), recommendation + tradeoff (`defer`/`needs-info`), or plain-prose draft reply (`disagree`/`stale`/`answer`/pushed-back half of `partial`), using plain backticked `` `file:line` `` references. Collect the entries, group and order them per step 3, then do the tally (step 4) yourself.
 
-Each subagent's prompt must include: its group's comment records (author, path, line, body, url), the repo root, `head_sha`, `base_sha`, `blob_base`, the link format, the verdict criteria + output format below (including the reply-voice rule: a subagent writing in verdict voice costs a rewrite of every line), the Reply style block verbatim, and the read-only rule verbatim (no writes, no edits, no thread/approve ops, no loading other skills or reading outside the repo except read-only session tools for **Impact before agree**; it only reads tracked repo files, runs read-only `git show` / `git diff` to check its links, uses available read-only session tools for external-state checks, and returns its lines). When `headRefName` differs from `HEAD`, also include it and the `git show <head_sha>:<path>` read-first rule from step 1. Subagents need file-read access plus that read-only git access.
+Each subagent's prompt must include: its group's comment records (author, path, line, body), the repo root, `head_sha`, `base_sha`, the verdict criteria + output format below (including the reply-voice rule: a subagent writing in verdict voice costs a rewrite of every entry), the Reply style block verbatim, and the read-only rule verbatim (no writes, no edits, no thread/approve ops, no loading other skills or reading outside the repo except read-only session tools for **Impact before agree**; it only reads tracked repo files, runs read-only `git show` / `git diff` to inspect code at `head_sha` or `base_sha`, uses available read-only session tools for external-state checks, and returns its entries). When `headRefName` differs from `HEAD`, also include it and the `git show <head_sha>:<path>` read-first rule from step 1. Subagents need file-read access plus that read-only git access.
 
 For each comment (inline or in a subagent), in order:
 
 ### 1. Read the referenced code
 
-- If the comment is anchored (`path` + `line`): read that file around the line (±30 lines context). Don't trust the diff snippet in the comment body; it may be stale if newer commits were pushed. When `headRefName` differs from `HEAD`, read the anchored lines at `head_sha` first via `git show <head_sha>:<path>` (lines or rendered output on the PR branch may differ from the working tree), then inspect the corresponding region in the working tree if fixes will land there; always verify reply links against `git show <head_sha>:<path>`.
+- If the comment is anchored (`path` + `line`): read that file around the line (±30 lines context). Don't trust the diff snippet in the comment body; it may be stale if newer commits were pushed. When `headRefName` differs from `HEAD`, read the anchored lines at `head_sha` first via `git show <head_sha>:<path>` (lines or rendered output on the PR branch may differ from the working tree), then inspect the corresponding region in the working tree if fixes will land there; Stage 2 verifies posted reply links against `git show <head_sha>:<path>`.
 - If the comment cites a different file/symbol in the body but isn't anchored there: read the cited target.
 - If the comment is purely conceptual (no code reference): no read needed.
 - Stay inside the repo's tracked files (`git ls-files`) and git history (`git log`, `git show`, `git diff`). Never load other skills (apart from `post-pr-review` when posting) or read external directories, caches (`~/.cache`), or untracked local state (such as `.tooling-sync.json`) to explain or justify code.
@@ -119,71 +119,74 @@ Be willing to push back on bots and humans equally. Past reviewers being usually
 
 **Impact before agree.** Before **agree**, name what must be true outside the repo for the bug to bite (old-format stored rows, a deployed version, clients on an old build). If it depends on that, check with a read-only tool the session already has (the one exception to staying in the repo) and quote the query and result in the reply; with no such tool, the verdict is **needs-info** naming the check.
 
-### 3. Emit one line
+### 3. Emit grouped verdicts
 
-Emit `answer` verdicts first under a `### Questions` heading, then every other verdict under `### Findings`. Within each group keep comment order and the original numbers (`2`, `5b`). Omit an empty group's heading.
+Group verdicts by the action needed, in this order (omit any empty group's heading; keep original comment numbers such as `2`, `5b` in ascending order within each group):
 
-Format (markdown, terse):
+1. `### Questions` — `answer` verdicts
+2. `### Needs decision` — `defer` and `needs-info` verdicts
+3. `### Will reply (keeping code as-is)` — `disagree`, `stale`, and the pushed-back half of `partial`
+4. `### Fix list` — `agree` verdicts and the agreed half of `partial`
 
-````
-**N. <verdict>** — `<file>:<line>` (@<author>)
+Render as plain markdown — no fenced markdown blocks, no pinned blob URLs, and no comment URL lines.
 
-```markdown
-<reply, ≤ ~60 words (over budget → cut restated context first), per Reply style>
-```
+- **`### Questions`** and **`### Will reply (keeping code as-is)`**:
 
-<<url>>
-````
+  ```
+  - **N. <verdict>** — `<file>:<line>` · <3–5 word topic> (@<author>)
+    <plain-prose reply, ≤ ~60 words (over budget → cut restated context first), using backticked `file:line` references>
+  ```
 
-For non-anchored comments, drop the `` `file:line` `` segment.
+  For non-anchored comments, omit `` `<file>:<line>` · `` (emit ``- **N. <verdict>** — <3–5 word topic> (@<author>)``).
 
-Wrap the trailing url in angle brackets (`<https://…>`). A bare url line repeats near-verbatim across comments (only the numeric note id changes), which can trip agent harness stream-loop guards and retry the turn forever; a line ending in `>` is skipped by those guards and still renders as a link.
+- **`### Needs decision`**:
 
-**Write the reason as a reply, not a verdict.** The label / `file:line` / url are scaffolding for the user; the prose between them must stand alone as something they can paste straight onto the thread as a response to that reviewer. So: address the reviewer in the user's voice ("Moving that before …" / "It is logged — …" / "That part lands, but …"), not the user in yours ("the bot misreads …" / "comment is wrong about …"). No verdict word inside the prose, no third-person reference to "the comment." Stay honest to the verdict — a `disagree` pushes back, a `partial` concedes the half that lands, a `needs-info` states what's missing or asks the question.
+  ```
+  - **N. <verdict>** — `<file>:<line>` · <3–5 word topic> (@<author>)
+    <what is ambiguous or stylistic, 1–2 sentences>. **Recommendation:** <concrete choice and decisive tradeoff>.
+  ```
 
-**Reply style**
+  For non-anchored comments, omit `` `<file>:<line>` · ``.
 
-- **Code in backticks:** wrap each identifier, path, flag, literal, and command in its own backticks. Backtick the atoms, not whole expressions: write `` `user_id` is `None` ``, not `` `user_id is None` ``. Language keywords used as plain English words (match, if, async) stay unformatted. Link text stays unformatted: `[<file>:<a>-<b>](…)`, not ``[`<file>`](…)``.
-- **Linked references:** link every `file:line` in the reply prose, and every referenced symbol definition you can locate.
-  - `[<file>:<a>-<b>](<blob_base>/blob/<head_sha>/<path>#L<a>-L<b>)`, or `#L<a>` for a single line.
-  - Inline the link directly after the phrase it supports; never wrap it in parentheses.
-  - Removed code (e.g. in a `stale` reply): pin to `base_sha` instead.
-  - Before emitting, run `git show <sha>:<path>` for each link and check the lines match the claim. Fix or drop a link that doesn't.
-- **Scaffolding stays plain:** the header `` `<file>:<line>` `` and the trailing `<url>` are for the user; never wrap them in `[text](…)` link syntax. Links go only in the reply prose.
-- **Proof over assertion:** a `disagree` or `answer` that rests on behavior outside the diffed line traces the hops in one clause, with a link at each. One that rests on a command you ran quotes the command and the decisive output line.
-- **Tone:** concrete, practical effect first. No praise or pleasantry openers ("Good catch", "Great point", "Nice find", "Right on both counts", "Fair point", "Thanks for catching"), no hedging filler, no "as discussed", no restating the reviewer's words back to them.
+- **`### Fix list`**:
 
-Emit the reply inside a fenced block tagged `markdown`, with no blockquote and no indent inside it. Rendered markdown strips the backticks and link URLs the user needs to paste. Use a four-backtick fence if the reply contains a triple-backtick fence.
+  ```
+  - **N.** `<file>:<line>` — <change, one clause>
+  ```
+
+  For `partial`, list the agreed change under `### Fix list` and the pushed-back reply under `### Will reply (keeping code as-is)` with the same comment number `N`. Do not draft a reply for `agree` verdicts (the push answers them).
+
+**Write replies in the user's voice (`Questions` and `Will reply` only).** The header line is scaffolding for the user; the prose beneath it must stand alone as something they can post straight onto the thread as a response to that reviewer. Address the reviewer in the user's voice ("It is logged — …" / "That part lands, but …"), not the user in yours ("the bot misreads …" / "comment is wrong about …"). No verdict word inside the prose, no third-person reference to "the comment." Stay honest to the verdict — a `disagree` pushes back, a `partial` concedes the half that lands while pushing back on the rest. (`Needs decision` addresses the user with a recommendation, and `Fix list` is a one-clause action item.)
+
+**Reply style (Stage 1)**
+
+- **Code in backticks:** wrap each identifier, path, flag, literal, and command in its own backticks. Backtick atoms, not whole expressions: write `` `user_id` is `None` ``, not `` `user_id is None` ``. Plain-English keywords (match, if, async) stay unformatted.
+- **References in Stage 1:** cite code with plain backticked `` `file:a-b` `` or `` `file:a` ``. Do not emit blob URLs, fenced markdown blocks, or comment URLs in Stage 1; full pinned blob links are built in **Stage 2: Replies** only for threads being posted.
+- **Proof over assertion:** a `disagree` or `answer` resting on behavior outside the diffed line traces the hops in one clause citing each `` `file:line` ``; one resting on a command quotes the command and decisive output line.
+- **Tone:** concrete, practical effect first. No praise or pleasantry openers ("Good catch", "Great point", "Nice find", "Right on both counts", "Fair point", "Thanks for catching"), no hedging filler, no "as discussed", no restating the reviewer's words (the header topic tag carries what the comment was about).
 
 Writing reply-shaped text is not posting it; post only through **Respond → Draft and post**.
 
-Examples:
+Example:
 
-````
-**3. disagree** — `_pr_render.py:94` (@review-bot)
-
-```markdown
-Duplicate `### Heading` collapse is already handled by the set-based diff [_pr_render.py:80-86](https://github.com/o/r/blob/abc1234/_pr_render.py#L80-L86) — the set drops dup lines within a section before this runs. Real-world PR bodies don't carry duplicate H3s anyway.
 ```
+### Needs decision
 
-<https://github.com/...>
+- **2. defer** — `_pr_render.py:64` · helper naming convention (@jdoe)
+  Renaming `_parse_sections` to `_split_sections` is purely stylistic and both names match the existing `_parse_*` helpers in this module. **Recommendation:** Keep `_parse_sections` to stay consistent with `_parse_header` at `_pr_render.py:18`.
 
-**4. agree** — `_pr_render.py:112` (@copilot)
+### Will reply (keeping code as-is)
 
-```markdown
-Moving the `existing == updated` short-circuit before `_parse_sections` [_pr_render.py:112](https://github.com/o/r/blob/abc1234/_pr_render.py#L112); the empty-string case (`not existing.strip()`) returns `""` so `main()` prints no summary banner, so adding a stderr hint for that too.
+- **3. disagree** — `_pr_render.py:94` · duplicate H3 heading collapse (@review-bot)
+  Duplicate `### Heading` collapse is already handled by the set-based diff at `_pr_render.py:80-86` — the set drops dup lines within a section before this runs. Real-world PR bodies don't carry duplicate H3s anyway.
+- **5. partial** — `_pr_render.py:38` · magic number in window bound (@jdoe)
+  Replacing `n=9999` with `n=sys.maxsize`, though `max(len(a), len(b))` at `_pr_render.py:38` still bounds the window so a single-pass rewrite isn't needed here.
+
+### Fix list
+
+- **4.** `_pr_render.py:112` — move `existing == updated` short-circuit before `_parse_sections` and emit a stderr hint on empty input
+- **5.** `_pr_render.py:38` — replace `n=9999` with `n=sys.maxsize`
 ```
-
-<https://github.com/...>
-
-**5. partial** — `_pr_render.py:38` (@claude)
-
-```markdown
-`n=9999` is a magic number, though `max(len(a), len(b))` still leaves a bounded window [_pr_render.py:38](https://github.com/o/r/blob/abc1234/_pr_render.py#L38) — going with `n=sys.maxsize`, or dropping to a single-pass walk.
-```
-
-<https://github.com/...>
-````
 
 ### 4. Tally at the end
 
@@ -198,18 +201,13 @@ Then run **Respond → Stage 1**.
 
 The push answers every fixed thread, so fixed threads get no reply. Replies go only to threads that keep the code as is, and only after the user has pushed the fixes.
 
-### Stage 1: Fix list and discussion
+### Stage 1: Fix and discuss
 
 Runs right after the tally.
 
-1. **Fix list.** Print the threads that need a code change, in comment order: `agree` verdicts and the agreed half of `partial` ones.
-
-       **Fix list**
-       - **N.** `<file>:<line>` — <change, one clause>
-
-   Then offer the default next steps in one line: fix the list, then go through each `defer` and `needs-info` in chat. If the list is empty, say there's nothing to fix.
+1. **Next step.** Right after the tally, offer the default next steps in one line: apply the fix list (or state there is nothing to fix if `### Fix list` was empty), then resolve each `Needs decision` item in chat.
 2. **Fix.** Edit only after the user asks to address the fix list (or a subset). Run the repo's checks, then leave commit and push to the user.
-3. **Discuss.** Go through `defer` and `needs-info` verdicts in chat, one at a time, with options and a recommendation. Each ends as `agree` (joins the fix list, no reply) or `disagree` (gets a reply in Stage 2). For `answer` verdicts, ask once which need a code change; those join the fix list and get no reply.
+3. **Discuss.** Go through `Needs decision` items (`defer` / `needs-info`) in chat, one at a time, with options and a recommendation. Each ends as `agree` (joins the fix list, no reply) or `disagree` (gets a reply in Stage 2). For `Questions` (`answer`), ask once which need a code change; those join the fix list and get no reply.
 
 ### Stage 2: Replies
 
@@ -217,7 +215,12 @@ Run after the user has committed and pushed the fixes, or right away when the fi
 
 1. **Pushed check.** Re-run pre-flight step 4. By default, `git status --short` must be clean and `git rev-parse HEAD` must equal the new `head_sha` (if not, tell the user to push first and stop). When `headRefName` differs from `HEAD`, follow any sync check defined in the repo's `AGENTS.md` (for example, verifying a CI-promoted branch matches `HEAD`).
 2. **Scope.** Reply only to threads that keep the code as is: `disagree`, `stale`, `answer`, and the pushed-back half of a `partial`. Re-fetch comments with the Skip list filter, which drops threads the user already answered. Skip any thread the user says they're declining.
-3. **Content.** Reuse the reply drafted in the verdict run, with links re-pinned to the new `head_sha` and checked with `git show <head_sha>:<path>`. Never mention fixes, landed or pending, in any reply.
+3. **Content.** Start from the Stage 1 plain-prose draft (or the text settled during Stage 1 discussion) and materialize pinned links before posting:
+   - Expand every `` `file:a-b` `` / `` `file:a` `` reference (and any referenced symbol definition you can locate) into `[<file>:<a>-<b>](<blob_base>/blob/<head_sha>/<path>#L<a>-L<b>)` (or `#L<a>` for a single line). Link text stays unformatted (`[<file>:<a>-<b>](…)`, not ``[`<file>`](…)``); inline directly after the phrase it supports, never wrapped in parentheses.
+   - Removed code (e.g., in a `stale` reply): pin to `base_sha` instead.
+   - Before posting or emitting for copy-paste, run `git show <sha>:<path>` for each link and verify the lines match the claim; fix or drop any link that doesn't.
+   - If the Pre-flight fetch failed, keep plain backticked `` `file:line` `` and note once that links were skipped.
+   - Never mention fixes, landed or pending, in any reply.
 4. **Mode.** Post per **Posting**.
 
 ### Posting
@@ -239,7 +242,7 @@ If the user explicitly asked to post (e.g. "post it", "post the replies"), use *
 
       <<note_url>>
 
-  `<note_url>` is the comment's `html_url`.
+  `<note_url>` is the comment's `html_url`. Wrap it in angle brackets (`<https://…>`) so near-identical consecutive URL lines don't trip harness stream-loop guards; it still renders as a link.
 
   If a reply itself contains a triple-backtick fence, use a four-backtick outer fence.
 
