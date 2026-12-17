@@ -147,10 +147,11 @@ Comparison notes:
 - **`### Only when <condition>` blocks are conditional.** The diff target is the main `## Config` block plus only the conditional blocks whose condition holds for this repo. A conditional block whose condition does not hold is never drift when absent, and is never applied.
 - **Config nothing runs is not a match.** A dependency, config table, or script that no command from the Step 1 list invokes (coverage tables with no `--cov` anywhere, a check script no hook or CI step calls) is ⚠️: propose removing it, or wiring it if the user wants the tool. Never recommend keeping unused config because the playbook lists it.
 - **Read `## Gotchas` with `## Config`.** Gotchas carry conditions that change the right config for this repo (visibility, jobs to omit). Apply them to the diff target before classifying.
+- **Skip deltas for languages absent from the repo.** If a playbook snippet includes rules or branches for a language the repo has no source files for (ignoring a linter script itself under `scripts/`), do not flag them as drift or recommend adopting them.
 
 ## Step 3 — Report
 
-Before reporting actionable items (`❌`, `⚠️`, `➕`) for any gate that can fail on existing code, dependencies, or imports (e.g. `no-comments`, `tach`, `uv-audit`, `mypy` strictness, `semgrep`/`trivy`), run a fast read-only impact check against the repo so you know the real adoption cost.
+Before reporting actionable items (`❌`, `⚠️`, `➕`) for any gate that can fail on existing code, dependencies, or imports (e.g. `ruff`, `biome`, `tach`, `uv-audit`, `mypy` strictness, `semgrep`/`trivy`), run a fast read-only impact check against the repo so you know the real adoption cost.
 
 Present a grouped summary the user can act on. One line per tool: status, target file(s), headline delta, **Recommendation** (`Adopt`, `Partial`, `Defer`, or `Decline`), and a one-sentence concrete repo impact note. Order: ❌ baseline-missing first, then ⚠️ drift, then ➕ suggestions, then ✅ matches (collapsed), then ➖ not needed (collapsed, with the unmet condition). Every `Adopt` or `Partial` names what in this repo will use the tool: the command, CI step, hook, or reader. If you cannot name one, recommend `Decline`. Example:
 
