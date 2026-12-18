@@ -151,10 +151,10 @@ Render as plain markdown — no fenced markdown blocks, no pinned blob URLs, and
 - **`### Fix list`**:
 
   ```
-  - **N.** `<file>:<line>` — <change, one clause>
+  - **N. <verdict>** — `<file>:<line>` — <change, one clause>
   ```
 
-  For `partial`, list the agreed change under `### Fix list` and the pushed-back reply under `### Will reply (keeping code as-is)` with the same comment number `N`. Do not draft a reply for `agree` verdicts (the push answers them).
+  For non-anchored comments, omit `` `<file>:<line>` — `` (emit ``- **N. <verdict>** — <change, one clause>``). For `partial`, list the agreed change (`partial`) under `### Fix list` and the pushed-back reply (`partial`) under `### Will reply (keeping code as-is)` with the same comment number `N`. Do not draft a reply for `agree` verdicts (the push answers them).
 
 **Write replies in the user's voice (`Questions` and `Will reply` only).** The header line is scaffolding for the user; the prose beneath it must stand alone as something they can post straight onto the thread as a response to that reviewer. Address the reviewer in the user's voice ("It is logged — …" / "That part lands, but …"), not the user in yours ("the bot misreads …" / "comment is wrong about …"). No verdict word inside the prose, no third-person reference to "the comment." Stay honest to the verdict — a `disagree` pushes back, a `partial` concedes the half that lands while pushing back on the rest. (`Needs decision` addresses the user with a recommendation, and `Fix list` is a one-clause action item.)
 
@@ -184,8 +184,8 @@ Example:
 
 ### Fix list
 
-- **4.** `_pr_render.py:112` — move `existing == updated` short-circuit before `_parse_sections` and emit a stderr hint on empty input
-- **5.** `_pr_render.py:38` — replace `n=9999` with `n=sys.maxsize`
+- **4. agree** — `_pr_render.py:112` — move `existing == updated` short-circuit before `_parse_sections` and emit a stderr hint on empty input
+- **5. partial** — `_pr_render.py:38` — replace `n=9999` with `n=sys.maxsize`
 ```
 
 ### 4. Tally at the end
