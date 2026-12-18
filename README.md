@@ -124,6 +124,9 @@ Adapted from:
   `correct`, and the beyond-grep consumers in `pr-review-toolkit`.
 - [deslop-please](https://github.com/deterministic-machines/deslop-please)
   by deterministic-machines: the structure check in `pr-review-toolkit`.
+- [mattpocock/skills](https://github.com/mattpocock/skills) by Matt Pocock:
+  the deletion test and test-through-the-interface rules in the structure
+  check in `pr-review-toolkit`.
 
 Builds on — load conditions for each companion are in [Companions](#companions):
 
