@@ -2,7 +2,7 @@
 name: ticket-draft
 description: >-
   Use when asked to draft, write, or file a ticket or issue (Jira, GitHub
-  issues, Linear) from a bug, spike, investigation, or feature
+  issues, Linear) for planned or in-flight work, from a bug, spike, investigation, or feature
   idea, file follow-up tickets from a spike, or tighten unstarted backlog
   tickets, with intake forms and story-point weights. Checks for overlapping
   open tickets and offers to post after confirmation; not for status updates.

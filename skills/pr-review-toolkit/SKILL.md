@@ -89,6 +89,7 @@ Walk the diff once, file by file, and apply every check the mode enables at the 
 | Contract breaks | no | 1 hop | up to 3 hops |
 | Acceptance criteria | no | yes | yes |
 | Comment rot | no | yes | yes |
+| Questions | yes | yes | yes |
 | Type design | no | no | yes |
 | Missing rationale | no | no | yes |
 | Simplification | no | no | yes |
@@ -103,13 +104,14 @@ Walk the diff once, file by file, and apply every check the mode enables at the 
 - **Contract breaks** `[Contract]`: only when a hunk changes a contract: an exported signature, return or raise behavior, a schema, a wire/JSON field, a config key, a CLI flag, or an env var. Grep its direct consumers and read only the matching lines. In `full`, follow the consumers that change behavior for up to 3 hops. Report breakage that lands outside the diff. In `full`, also check the consumers a symbol search misses: stored rows and DB columns, JSON that another service or language reads, feature flags, and the pinned version of a library the hunk relies on (read its source, not its docs).
 - **Acceptance criteria** `[Requirement]`: when step 1.7 resolved linked issue(s), check each concrete acceptance criterion, explicit exclusion, and required PR artifact (such as a documented design check or migration note) against the diff and PR description. Report only unmet, partially wired, or contradicted requirements; never print a passing checklist. Mark missing or broken core behavior Critical; mark secondary gaps or missing PR deliverables Important. Anchor to the relevant changed line when one exists, or use `PR description` / `<general>` when the gap has no single diff line.
 - **Comment rot** `[Comment]`: a comment in or next to a hunk that contradicts the changed code or describes removed behavior. Redundant or excess comments belong to `docs-audit`; never report them here.
+- **Questions** `[Question]`: use when a changed line introduces a verified risk or contradicts surrounding code, comments, or configuration, and whether it is a defect or intentional depends on context outside this repository (such as deployment order across repos, external secret or infrastructure provisioning, or product/operational intent). Never ask about facts checkable in the repository or its git history—verify those first and either report a concrete finding or drop it. Never use a question to hedge a confirmed bug or to raise open-ended design or style preferences.
 - **Type design** `[Types]`: illegal states made representable, constructors that skip invariant checks, leaked mutable internals, runtime checks where the type system could enforce the rule.
 - **Missing rationale** `[Rationale]`: request a comment only when essential rationale for a non-obvious algorithm, security constraint, or business rule cannot be recovered from the code or existing documentation. Repository comment policy takes precedence.
 - **Simplification** `[Simplify]`: excess nesting, dead branches, needless abstraction, always behavior-preserving. Outside `full`, simplification belongs to `ponytail-review`.
 - **Structure** `[Structure]`: only when a hunk adds an import between modules, touches another module's fields, widens a module's public surface, or adds a new module. Report an import cycle; two modules that reach into each other's state; a field read or written outside its owner in several places; a module whose callers must call most of its functions to use it; a new module that fails the deletion test (its interface is about as large as its implementation, so deleting it would move a few lines into its callers and remove nothing they would repeat); or a test added in the diff that imports a module's internals or mocks its private collaborators instead of going through its interface. *Fix*: name which module belongs at which layer, the narrow interface that hides the fields, or the caller the shallow module folds back into, as one change for the whole pattern, never one mechanical move per site. Add a before/after sketch of the modules.
 
 Rules for every check:
-- **Confirm before reporting.** Open code outside the diff only to confirm or rule out a suspected finding, and read the enclosing function or block, not the whole file. Drop a suspicion you cannot confirm in live code.
+- **Confirm before reporting.** Open code outside the diff only to confirm or rule out a suspected finding, and read the enclosing function or block, not the whole file. Drop a suspicion you cannot confirm in live code. When live code confirms the risk or contradiction, but the missing piece is external context or author intent unavailable in this repo, emit a `[Question]` under `## Questions` instead of asserting a defect.
 - **Run runtime claims.** When a finding rests on what code returns at runtime, such as "this list is still empty" or "this wrapper filters nothing", run the narrowest existing test or a one-line probe with the repo's own runner first. Report it only if the output confirms the claim. If you cannot run it, drop the finding or mark the claim unverified.
 - **Review boundaries.** Skip screen-reader-only findings unless the user requested an accessibility audit or project rules explicitly require them. Functional interaction failures, keyboard or touch access failures, hidden recovery controls, and data loss remain reportable. Route visual or design preferences to `interface-review`; do not report a changed design as a bug without a demonstrated supported-task failure or an explicit requirement violation.
 - **Confidence ≥ 80.** Report only issues with a real trigger. Never report pedantic nits.
@@ -145,6 +147,10 @@ Mode: <lean|default|full> · <full|delta> · <N> files vs <base> · excluded: <p
   - *Problem*: Why this poses a risk or regression.
   - *Fix*: Suggested improvement.
 
+## Questions
+- **`<file>:<line>`**: [Question] Direct question for the author?
+  - *Context*: Verified code facts and what breaks or changes if the assumption does not hold (≤2 sentences, with `file:line` references for hops outside the diff).
+
 ## Suggestions (optional)
 - **`<file>:<line>`**: [Comment] Description and suggestion.
   - *Fix*: Concrete change.
@@ -152,12 +158,12 @@ Mode: <lean|default|full> · <full|delta> · <N> files vs <base> · excluded: <p
 
 Omit ` · issues: <refs>` when step 1.7 was skipped or resolved no issues.
 
-Suggestions: none in `lean` (omit the section); at most 3 in default, each with a *Fix*; uncapped in `full`. Omit any empty section. Never list suspicions you checked and dropped.
+Suggestions: none in `lean` (omit the section); at most 3 in default, each with a *Fix*; uncapped in `full`. Questions: at most 3 in `lean` and default; uncapped in `full`. Omit any empty section. Never list suspicions you checked and dropped.
 
-If no issues meet the confidence threshold, print the header line, then `No high-confidence issues found.`
+If no issues or questions meet the threshold, print the header line, then `No high-confidence issues found.`
 
 In a delta review, handle each item in the memo's `findings.md` as follows. Drop items whose check the current mode doesn't enable.
-- **File unchanged:** carry it into its severity section and append ` · carried` to its bullet.
+- **File unchanged:** carry it into its section and append ` · carried` to its bullet.
 - **File changed and fixed:** drop it, and list it in a final `Resolved since last review:` line as `file:line` entries.
 - **File changed and not fixed:** restate it at the current line.
 

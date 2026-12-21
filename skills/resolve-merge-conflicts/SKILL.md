@@ -1,17 +1,19 @@
 ---
 name: resolve-merge-conflicts
 description: >
-  Use when resolving git conflicts during an in-progress merge, rebase, or
-  cherry-pick. Detects ours/theirs semantics, auto-resolves, verifies, and
-  stages confident files (lockfiles, formatting, compatible edits), and prompts
-  only on genuine ambiguity; never aborts or commits. Trigger: "resolve merge
-  conflicts", "resolve conflicts", "fix rebase conflicts", "help with git
-  conflicts", or /resolve-merge-conflicts.
+  Use when resolving git conflicts during an in-progress merge, rebase,
+  cherry-pick, or revert. Detects ours/theirs semantics, auto-resolves,
+  verifies, and stages confident files (lockfiles, formatting, compatible
+  edits), and auto-continues the operation via --continue (unless --no-continue
+  is passed), prompting only on genuine ambiguity, check or hook failures,
+  empty commits, or non-conflict stops; never aborts or skips hooks. Trigger:
+  "resolve merge conflicts", "resolve conflicts", "fix rebase conflicts", "help
+  with git conflicts", or /resolve-merge-conflicts.
 ---
 
-Resolve the conflicts of the **current in-progress operation** (merge, rebase, or cherry-pick) one file at a time, checking each resolution with project-local type-checks or linters before moving on.
+Handle the **current in-progress git operation** (merge, rebase, cherry-pick, or revert) stop by stop: resolve conflicts one file at a time with project-local checks, continue automatically when every file in a stop is resolved cleanly (unless `--no-continue` is passed), and stop only when user input is needed.
 
-The user must invoke this **mid-conflict**, with unmerged paths already present. If no conflict is in progress, stop and explain.
+The user must invoke this while an operation is in progress — either with unmerged paths present, or with an active operation sentinel whose current stop is already resolved and staged (`git ls-files -u` empty). If no operation or conflict is in progress, stop and explain.
 
 ## Prerequisites & Required Tools
 
@@ -24,11 +26,15 @@ Install missing tools with the OS package manager (Homebrew on macOS; apt, dnf, 
 
 ## Pre-flight
 
-Before step 1, check the prerequisites:
+Before step 1 (first stop only), check the prerequisites and mode:
 ```bash
 command -v git >/dev/null || echo "missing: git"
 ```
 If it prints, stop and tell the user to install git.
+
+- **Mode**: default is **auto-continue** (`auto_continue = true`). If invoked with `--no-continue` (or the user asks not to continue / stop after staging), set `auto_continue = false` so the skill stops after staging the current stop and prints the manual `--continue` command.
+
+Run steps 1–5 at the start of **every** stop in a multi-stop operation so `ours`/`theirs` semantics are re-derived each time (required for `--rebase-merges`, which mixes `pick` and `merge` stops).
 
 1. Confirm CWD is inside a git repo (`git rev-parse --git-dir`). If not, stop.
 2. Detect the in-progress operation by checking which sentinel file exists in `.git/`. **Check for a rebase directory first** — a merge-preserving rebase (`--rebase-merges`) has *both* a `rebase-merge` dir and `MERGE_HEAD` while replaying a `merge` command, so testing `MERGE_HEAD` first misclassifies it as an ordinary merge.
@@ -40,6 +46,10 @@ If it prints, stop and tell the user to install git.
    - `REVERT_HEAD` → revert
    - None, but `git ls-files -u` is non-empty → **stash apply/pop or `git checkout -m` conflict** (`ours` = current `HEAD`, `theirs` = the applied stash/checkout)
    - None and `git ls-files -u` is empty → no operation in progress. Stop and tell the user.
+   - **Already-staged stop** (an operation sentinel above is present, and `git ls-files -u` is empty):
+     - If `--no-continue` (`auto_continue = false`) is set, jump to `## Closing` (report zero unmerged paths and print the manual `--continue` command).
+     - Check `git diff --name-only` for unstaged modifications to tracked files. If non-empty, stop and ask the user how to handle those unstaged edits (never silently ignore them or run `git add -A`).
+     - Run `git diff --cached --check` and grep staged files (`git diff --cached --name-only --diff-filter=ACMR`) for conflict markers `^(<{7}|={7}|>{7}|\|{7})`. If clean, skip `Discovery` and `Per-file loop` and go straight to `## Continue and loop`. If dirty, report the exact file and line and stop.
 3. **Establish ours/theirs semantics** — this is the most common source of mistakes:
    - **Merge**: `ours` = current branch (HEAD before merge), `theirs` = the branch being merged in (MERGE_HEAD).
    - **Rebase — `pick`/`edit`/`reword`/`squash`/`fixup` (the common case)**: `ours` = the upstream branch you're rebasing **onto**, `theirs` = your own commits being replayed. **This is the opposite of what most people expect.**
@@ -190,32 +200,51 @@ git add <file>
 After staging:
 - State that `<file>` was resolved (`<N>` of `<M>` conflicted files) with a one-line summary of the resolution.
 - If more conflicted files remain, proceed immediately to the next file (auto-applying confident files and stopping only when a file hits an ambiguity gate in steps 2–4 or an unresolved check failure in step 5).
-- If all files are resolved, proceed directly to ## Closing.
+- If all files in the current stop are resolved, proceed to `## Continue and loop`.
+
+## Continue and loop
+
+1. **When NOT to continue** — go straight to `## Closing` if any of these hold:
+   - `--no-continue` (`auto_continue = false`) was requested, OR
+   - any file in the current stop was skipped or remains in `git ls-files -u`, OR
+   - the operation has no `--continue` command (stash apply/pop or `git checkout -m` conflict — no sentinel file).
+2. **Pre-continue guard**: confirm `git ls-files -u` is empty and re-run `grep -nE '^(<{7}|={7}|>{7}|\|{7})'` across all files touched in this stop. If any conflict marker or unmerged path remains, stop and report instead of continuing.
+3. **Run `--continue` non-interactively** — always prefix with `GIT_EDITOR=true` so git accepts the prepared commit message without hanging on an interactive editor, and never pass `--no-verify`:
+   - Rebase → `GIT_EDITOR=true git rebase --continue`
+   - Ordinary merge → `GIT_EDITOR=true git merge --continue`
+   - Cherry-pick → `GIT_EDITOR=true git cherry-pick --continue`
+   - Revert → `GIT_EDITOR=true git revert --continue`
+4. **Dispatch on exit status and post-command state**:
+   - **Exit 0, no sentinel remains**: operation finished; go to `## Closing`.
+   - **Exit 0, sentinel still exists and `git ls-files -u` is empty**: git paused at a non-conflict stop (for example, an interactive rebase `edit` or `break`); stop and report the sentinel and the last non-empty line of `.git/rebase-merge/done` (if present) so the user can act.
+   - **Non-zero exit (or exit 0) with `git ls-files -u` non-empty**: another commit conflicted; log a one-line summary of the stop just completed and loop back to `## Pre-flight` (re-deriving `ours`/`theirs` semantics for the new stop).
+   - **Non-zero exit, `git ls-files -u` empty, and stderr indicates an empty commit** (for example, `nothing to commit`, `No changes`, or git suggesting `--skip`): stop and ask the user whether to run `git <op> --skip` (never auto-skip or drop a commit).
+   - **Non-zero exit, `git ls-files -u` empty, any other cause** (pre-commit hook failure, rebase `exec` failure, git error): stop and show the verbatim error output (never retry with `--no-verify`, never `--abort`).
 
 ## Closing
 
-When all conflicted files are resolved (or skipped), summarize:
+When the operation finishes or pauses for user input, summarize:
 
 ```bash
 git status --short
+git log --oneline -5 HEAD   # when the operation completed
 ```
 
 State:
-- How many files were resolved, how many skipped
-- Whether the working tree is clean of conflict markers (re-run the grep across all touched files)
-- The next manual step for the user (e.g., `git commit` for a merge, `git rebase --continue` for a rebase, `git cherry-pick --continue` for a cherry-pick)
-
-**Do not run** `git commit`, `git rebase --continue`, `git cherry-pick --continue`, or any of the `--abort` variants. The user finalizes.
+- Whether the operation **completed** or **paused** (and why if paused: `--no-continue`, skipped or ambiguous file, stash/checkout conflict, empty commit, hook/check failure, unstaged tracked edits on an already-staged stop, or non-conflict stop)
+- Counts across the run: stops continued, files resolved, files skipped
+- Confirmation that touched files are clean of conflict markers (re-run the marker grep across all touched files)
+- The exact next manual command **only when the operation is still paused** (e.g., `git rebase --continue`, `git rebase --skip`, or the manual next step for a stash/checkout conflict)
 
 ## Hard rules
 
-- **Never run `git commit`** — even when the merge appears complete. The user commits manually (matches the global "user handles all commits" rule). The one allowed write is `git add <file>` after a successful per-file resolution.
-- **Never run `git merge --abort` / `git rebase --abort` / `git cherry-pick --abort`** — destructive, and often invoked accidentally. Only the user invokes these.
+- **Only advance the active operation via `--continue` with `GIT_EDITOR=true`** — never run standalone `git commit` (including for stash/checkout conflicts), never auto-run `--skip` on an empty commit (stop and ask the user), and never continue when `--no-continue` is set or any file in the stop is skipped or unverified.
+- **Never run `git merge --abort` / `git rebase --abort` / `git cherry-pick --abort` / `git revert --abort`** — destructive, and often invoked accidentally. Only the user invokes these.
 - **Never run `git reset --hard`** — discards uncommitted work.
 - **Never run `git checkout --ours/--theirs` when the other side has non-conflicting changes in that file** — whole-file checkout discards auto-merged lines outside conflict markers. Verify the other side has no changes outside the conflicted hunks (or that the file is a lockfile/generated file being regenerated), and ask for confirmation whenever the winning side is ambiguous.
 - **Never `--no-verify`** anywhere.
-- **Auto-apply confident resolutions; gate only on genuine ambiguity or check failure** — when every hunk in a file has an unambiguous resolution and per-file verification passes, apply the edit, log the one-line rationale per hunk, `git add <file>`, and advance without prompting. Stop and ask the user only when hunks have competing semantic choices, incompatible dependency constraints, unclear delete-vs-modify intent, an unverified semantic merge (missing check tool), or a verification failure that doesn't self-correct.
-- **Stop if the operation context disappears mid-flow** — if `MERGE_HEAD` (or equivalent sentinel) vanishes between files, the user finalized externally. Stop and report.
+- **Auto-apply confident resolutions and clean stop continuations; gate only when user input is needed** — when every hunk in a file has an unambiguous resolution and per-file verification passes, apply the edit, log the one-line rationale per hunk, `git add <file>`, and advance without prompting; once every file in a stop is resolved cleanly (and `--no-continue` is not set), run `--continue`. Stop and ask the user only on genuine ambiguity (competing semantic choices, incompatible dependency constraints, unclear delete-vs-modify intent), an unverified semantic merge (missing check tool), a check or hook failure that doesn't self-correct, an empty commit, unstaged tracked edits on an already-staged stop, or a non-conflict pause.
+- **Stop if the operation context disappears mid-flow** — if `MERGE_HEAD` (or equivalent sentinel) vanishes unexpectedly between files before the skill runs `--continue`, the user finalized externally. Stop and report.
 
 ## Common pitfalls
 
@@ -223,7 +252,9 @@ State:
 - **Submodule conflicts** (`git status` shows the submodule path as `UU` with a commit-hash conflict): the resolution is a `git submodule update` to the chosen commit, not a marker edit. Flag and hand to the user.
 - **Whitespace-only conflicts caused by line-ending differences**: if both sides "differ" but `git diff --ignore-cr-at-eol --ignore-space-at-eol` shows no diff, the conflict is line-ending churn. Take either side. Investigate `.gitattributes` afterwards — the repo is missing a normalization rule.
 - **Conflicts in deleted files** (`AU` / `UA` / `DU` / `UD`): the diff tool shows hunks only for the side that still has the file. Decide explicitly: keep deleted (`git rm <file>`) or keep added (`git add <file>` after taking the surviving side's content). Don't leave in the limbo state.
-- **Re-conflict on `--continue` during rebase**: rebases can reconflict on each replayed commit. After the user runs `git rebase --continue`, conflicts may reappear on a different commit. Treat each reappearance as a fresh invocation of this skill — re-run pre-flight to re-derive ours/theirs (still inverted for rebase).
+- **Re-conflict on `--continue` during rebase**: rebases can re-conflict on subsequent commits. When `--continue` hits another conflict, the skill loops automatically back to `## Pre-flight` and re-derives `ours`/`theirs` on every stop (critical when `--rebase-merges` mixes `pick` and `merge` stops).
+- **Empty commit on `--continue`**: when a replayed commit's changes are already upstream, `--continue` exits non-zero suggesting `--skip`. Never auto-skip — stop and ask the user whether to drop the commit.
+- **Interactive editor hang on `--continue`**: always prefix `--continue` with `GIT_EDITOR=true` so git accepts the prepared commit message without blocking on an interactive editor.
 
 ## Retro
 

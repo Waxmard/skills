@@ -306,8 +306,12 @@ def anchor(lm: dict, path: str, line: int, side: str = "new", start_line: int | 
 
 STRIP_HIDDEN_RE = re.compile(r"(?is)<details[\s\S]*?</details>|```[\s\S]*?```")
 PRIORITY_RE = re.compile(r"\bP[0-3]\b")
-LABEL_PREFIX_RE = re.compile(r"(?im)(?:^|\s)(?:\*{1,2}|\[)?(?:blocker|must-fix|should-fix|nit)(?:\*{1,2}|\])?\s*:")
-LABEL_BADGE_RE = re.compile(r"(?im)^\s*(?:\*{1,2}|\[)(?:blocker|must-fix|should-fix|nit)(?:\*{1,2}|\])(?:\s|$)")
+LABEL_PREFIX_RE = re.compile(
+    r"(?im)(?:(?:^|\s)(?:\*{1,2}|\[)?(?:blocker|must-fix|should-fix|nit)|^\s*(?:\*{1,2}|\[)?question)(?:\*{1,2}|\])?\s*:"
+)
+LABEL_BADGE_RE = re.compile(
+    r"(?im)^\s*(?:\*{1,2}|\[)(?:blocker|must-fix|should-fix|nit|question)(?:\*{1,2}|\])(?:\s|$)"
+)
 COMMIT_HEADER_RE = re.compile(r"(?m)^\*\*Suggested commit message:\*\*\s*$")
 SECTION_SPLIT_RE = re.compile(r"(?m)^\s*---\s*$")
 

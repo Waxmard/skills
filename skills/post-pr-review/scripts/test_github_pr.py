@@ -320,6 +320,9 @@ class ValidateBody(unittest.TestCase):
             "[must-fix] foo",
             "nit: foo",
             "should-fix: foo",
+            "question: is this intentional?",
+            "**Question:** is this intentional?",
+            "[question] is this intentional?",
             "P0 issue",
             "P1: bug",
         ):
@@ -328,6 +331,11 @@ class ValidateBody(unittest.TestCase):
 
     def test_normal_prose_allowed(self):
         g.validate_body("inline", "Add unit tests because this is a blocker for deployment.")
+        g.validate_body(
+            "inline",
+            "**Is `API_TOKEN` provisioned before this job runs?**\n\n`load_config` raises when unset.",
+        )
+        g.validate_body("inline", "Good question: we kept the default timeout.")
 
     def test_build_request_propagates(self):
         cases = [

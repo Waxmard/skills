@@ -61,13 +61,13 @@ Run `python3 -B "<skill-dir>/scripts/github_pr.py" discussions --pr <num>`. This
 ## Iterate with the user
 
 - Loop: apply the user's edits (drop, merge, relabel, reword, trim to what "truly matters") and re-show the updated table. Continue until the user says to post or to show the drafts.
-- When asked to trim to essentials, keep only defects that would ship broken behavior or security holes. Drop test quality, docs, style, and architecture preferences, one line each saying so. Hold unverified or low-confidence findings rather than posting them, and offer to verify.
+- When asked to trim to essentials, keep only defects that would ship broken behavior or security holes, plus any `question` whose answer could block merge. Drop test quality, docs, style, and architecture preferences, one line each saying so. Hold unverified or low-confidence findings rather than posting them, and offer to verify.
 - If the user offers to reproduce findings in a running environment, give exact repro steps per finding (URL, nav path, prompt, what proves it). Put the observed results in each Evidence block, and reframe or drop claims that didn't reproduce, keeping only the part verified in code.
 - Draft full bodies only once the plan table is agreed.
 
 ## Comment format
 
-- Labels are exactly `blocker`, `must-fix`, `should-fix`, `nit`. Never `P0`/`P1`. They live only in the plan table for triage and ordering; never write them into posted bodies.
+- Labels are exactly `blocker`, `must-fix`, `should-fix`, `nit`, `question`. Never `P0`/`P1`. They live only in the plan table for triage and ordering; never write them into posted bodies.
 - **Per-finding template** (exact shape; one blank line between every block):
 
   ````
@@ -87,6 +87,8 @@ Run `python3 -B "<skill-dir>/scripts/github_pr.py" discussions --pr <num>`. This
 - **Effect line (line 1):** bold, one sentence of at most ~15 words stating the **practical consequence**, not the code mechanism: what breaks, for whom, or what an attacker or user can now do ("Any unauthenticated caller can read admin endpoints." not "The `/api/admin/` prefix check is too broad."). If the effect is conditional, append the condition in the same sentence ("…when `auth.mode` is on.").
 - **Cause block:** at most 2 sentences, with linked `file:line` references for any code outside the inline diff snippet being commented on. Don't restate the effect. When the effect lands outside the diffed file (another service, a consumer, a later job), trace the hops in one sentence with a link at each hop (`ingest` → `_publish` → output store) instead of citing only the diffed line.
 - **Fix line:** `**Fix:**` plus one line of prose or inline code, or a suggestion block in its place when one applies. Omit only when the fix is genuinely "decide X", and then state the decision needed.
+- **Question comments (`question` label):** lead line 1 with one bold, direct question sentence (~15 words max) stating what needs confirmation (for example, `**Is \`API_TOKEN\` provisioned in the deployment manifest before this job runs?**`), followed by a blank line and at most 2 sentences of verified code context (with pinned `file:line` links for hops outside the inline diff) naming what breaks or changes if the assumption does not hold. Omit `**Fix:**` and never prefix the body with `Question:`.
+
 - **Evidence block:** omit by default. Include only observed output the body does not already state: a repro table from a run, command or test output, a log excerpt. Restated rules or code, "not reproduced" disclaimers, and CI-green reasoning are not evidence. Never add the block just to have one. When included, collapse it in `<details><summary>Evidence</summary>` with blank lines inside the tags so GitHub renders the markdown. Never put long evidence in the visible body. For a command you ran, put the exact command line above its raw output.
 - **Budget:** the visible body of each finding (excluding `<details>`, suggestion blocks, and suggested commit message blocks) stays at or under ~60 words. Over budget → cut the cause block first.
 - **Several findings in one post:** separate with a line containing only `---`, blank lines around it, ordered by label severity.
