@@ -50,7 +50,7 @@ Take the mode from the invocation args or the caller's instructions (`mode: <x>`
 
 - **`lean`**: run Steps 1-2 as written, but report and offer only ❌ baseline-missing and ⚠️ drift. Drop ➕ suggestions from Step 3 and Step 4.
 - **Default**: as written below.
-- **`full`**: run the resolver with `--no-state` in Step 1, so every in-scope tool is compared regardless of settled state. Step 6 still writes `.tooling-sync.json`.
+- **`full`**: run the resolver with `--no-state` in Step 1, so every in-scope tool is compared regardless of settled state. Step 6 still writes the local state file (`state.file`, i.e. `.git/tooling-sync.json`).
 
 ## Pre-flight & Step 1 — Scope (run the resolver)
 
@@ -78,15 +78,15 @@ The plan JSON:
 
 - `preflight` — `{ok, repo}`; on failure `{ok:false, error}` (not a git repo / manifest missing).
 - `structure` — `{verdict: single_project|multi_component|ambiguous, ambiguous, manifests, root_orchestrator, component_dirs}`. `component_dirs` are the project roots found under the repo root; nested `targets`/`detect` are anchored there.
-- `state` — incremental-sync memory (see below): `{present, playbook_commit_now, playbook_commit_at_last_sync, last_sync, playbook_unchanged, settled_tools, stale_tools, new_tools, orphaned_tools, all_settled}`. Each `in_scope` row also carries a `state` block: `{decision, decided_at_commit, page_changed_since_decision, settled, reason?}`.
+- `state` — incremental-sync memory (see below): `{present, file, playbook_commit_now, playbook_commit_at_last_sync, last_sync, playbook_unchanged, settled_tools, stale_tools, new_tools, orphaned_tools, all_settled}`. Each `in_scope` row also carries a `state` block: `{decision, decided_at_commit, page_changed_since_decision, settled, reason?}`.
 - `in_scope` — one row per relevant page: `{tool, page, scope, tier, adopt_when, targets, targets_present, targets_missing, matched_detect, state}`. `targets_present` holds **resolved repo-relative paths** (root-first, component-prefixed in a monorepo, e.g. `fastapi/pyproject.toml`) while `targets_missing` holds the page's raw target strings; read the `targets_present` paths directly and never re-derive them from `targets`. `adopt_when` is the page's statement of which repos need the tool: a condition to check against the repo facts below, `always`, or `null` when the page's `detect` already implies the need.
 - `skipped` — `{tool, page, reason}` (`no detect match` / `single-project`).
 - `needs_ask` — questions the script refused to guess (`ambiguous structure`).
 - `warnings` — plan-coherence issues; surface any to the user.
 
-### Incremental sync (`.tooling-sync.json`)
+### Incremental sync (`.git/tooling-sync.json`)
 
-The consumer repo carries a committed `.tooling-sync.json` recording each tool's last decision and the mw-kit commit the page was at when it was made. The resolver checks per tool whether that page has changed since, so a settled decision isn't re-litigated every run. **Read it off the plan; don't compute it.**
+The consumer repo keeps local-only sync state at `state.file` (`.git/tooling-sync.json`, resolved via `git rev-parse --git-common-dir` so worktrees share it and it is never committed), recording each tool's last decision and the mw-kit commit the page was at when it was made. If a legacy root `.tooling-sync.json` exists, `scope.py` falls back to reading it once so prior decisions carry forward. The resolver checks per tool whether that page has changed since, so a settled decision isn't re-litigated every run. **Read it off the plan; don't compute it.**
 
 - A row with `state.settled: true` means the prior decision (`synced` / `declined` / `override`) still holds *and the governing page hasn't changed*. **Skip its compare** (Step 2) and fold it into a collapsed "settled" line.
 - A row with `state.settled: false` is **live**: either new (`decision: "new"`), or its page changed since the decision (`page_changed_since_decision: true`). Compare these normally.
@@ -187,13 +187,13 @@ For all chosen items:
 
 After applying all chosen items, give a single post-apply summary listing the modified/created files and any manual follow-ups.
 
-## Step 6 — Record decisions (`.tooling-sync.json`)
+## Step 6 — Record decisions (`.git/tooling-sync.json`)
 
-After the user has decided everything (applied, declined, or report-only), write the repo's `.tooling-sync.json` so the next run skips what's settled. This is the only file the skill writes that isn't a tooling config; it's still just a working-tree edit (the user commits it, like everything else). Note: some users globally gitignore `.tooling-sync.json` — then it stays local-only (never committed) and still drives the next sync on that machine; don't tell the user to commit it if it isn't showing in `git status`.
+After the user has decided everything (applied, declined, or report-only), write the local sync state file at `state.file` from the Step 1 plan (`.git/tooling-sync.json`) so the next run skips what's settled. Never write it in the working tree: it is strictly local-only, never committed, and never triggers a commit gate. If `scope.py`'s `warnings` reports a legacy root `.tooling-sync.json`, relay that warning to the user (untrack with `git rm .tooling-sync.json` if tracked, or delete if untracked) rather than deleting a tracked file unasked.
 
 Record decisions automatically after the user decides, including report-only runs; do not ask for separate permission to write the state file.
 
-Write `.tooling-sync.json` at the repo root. Schema:
+Write to `state.file` from the Step 1 plan. Schema:
 
 ```json
 {
@@ -219,7 +219,7 @@ Rules for building it:
 - On a report-only run where the user applied nothing: still write the file — record everything you compared (✅ as `synced`, the rest the user explicitly declined; if they didn't rule on an item, leave it out so it stays live next run).
   ➖ rows are the exception: always record them. `full` mode re-checks them, so a repo that later gains collaborators or releases gets the offer then.
 
-Do not dump the file contents in chat; mention that `.tooling-sync.json` was updated and is part of what to commit.
+Do not dump the file contents in chat; mention that local sync state (`state.file`) was updated (not committed).
 
 ## Hard rules
 
@@ -229,13 +229,13 @@ Do not dump the file contents in chat; mention that `.tooling-sync.json` was upd
 - **Never run installs** (`npm install`, `uv add`, `pip install`) — surface them as follow-ups.
 - **Respect local overrides.** A documented or obviously-intentional divergence is flagged, not overwritten. A value the repo's own tests assert against — a viewport size, a port, a magic threshold — is positive evidence the value is intentional: aligning it to the canonical block leaves the test red, so classify the tool 🔧 `override` and record the reason instead of "fixing" it.
 - **The resolver owns scope.** Don't re-derive scope by hand-globbing or reading every page — trust `scope.py`'s plan. If a page exists but the resolver never considers it (missing from its output entirely), the manifest/frontmatter may be stale; tell the user to run `python3 scripts/build_manifest.py` in mw-kit. Never run either script *from* the consumer repo.
-- **The resolver owns incremental state too.** Don't hand-compute which pages changed or hand-edit `.tooling-sync.json`'s recall logic — read `state` off the plan, and only ever *write* the file in Step 6. To force a full re-compare, re-run the resolver with `--no-state` rather than deleting the file.
+- **The resolver owns incremental state too.** Don't hand-compute which pages changed or hand-edit `.git/tooling-sync.json`'s recall logic — read `state` off the plan, and only ever *write* the file in Step 6. To force a full re-compare, re-run the resolver with `--no-state` rather than deleting the file.
 
 ## Pitfalls
 
 - **Rewritten playbook history marks every tool stale.** If most tools show stale and `git -C "$MW_KIT" cat-file -t <recorded commit>` fails, mw-kit history was rewritten and the page diff can't be computed (the resolver assumes "changed"). Compare the current page against the repo, use each tool's prior decision reason to skip deltas it already covers, and re-stamp the touched tools with the new HEAD.
 - **Optional noise:** don't push `tier: optional` pages hard. Mention once, only when the repo plausibly benefits (e.g. tach only for a layered app, docker-bake only if it ships images).
-- **A global gitignore can hide a target you just created.** The `.tooling-sync.json` case is called out in Step 6, but it generalizes: users commonly ignore `*plan.md`, `CLAUDE.md` and similar globally, so an applied file can be correct on disk and invisible to `git status`. After applying, `git status --short` and — for anything missing — `git check-ignore -v <path>`. It's usually not a bug to fix, but say which applied files will and won't be committed rather than implying all of them are staged-ready.
+- **A global gitignore can hide a target you just created.** Users commonly ignore `*plan.md`, `CLAUDE.md` and similar globally, so an applied file can be correct on disk and invisible to `git status`. After applying, `git status --short` and — for anything missing — `git check-ignore -v <path>`. It's usually not a bug to fix, but say which applied files will and won't be committed rather than implying all of them are staged-ready.
 - **Trust a reference repo's config, not its prose.** When mirroring a sibling/reference repo (the monorepo-shape case in Step 1, or "match what project X does"), read the actual config file — `pyproject.toml`, `package.json`, `mise.toml`. A reference repo's own `AGENTS.md`/`README` version claims drift from its config and are a real source of wrong pins; the playbook block plus the sibling's *config* are canonical, its docs are not.
 - **Copied-from-upstream repos: match the upstream's formatter, not the playbook's.** When the repo's files are copies of another repo's (templates, vendored skills) and are periodically `diff -r`'d against it, adopting the playbook's `line-length`/`target-version` reformats every file and buries real upstream changes in noise. Probe first (`ruff check --config <tmp> . && ruff format --check --config <tmp> .`); if the canonical values churn files, take the upstream project's values and record the tool as `override`.
 - **`COPY .` images ship new root configs.** Before creating a whole-file config at the root (`ruff.toml`, `lefthook.yml`), check the Dockerfile. If it copies the build context wholesale, add the new files to `.dockerignore` in the same apply, or they land in the image.

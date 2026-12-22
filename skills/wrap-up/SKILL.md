@@ -115,17 +115,24 @@ decisions at once.
 2. Walk the picked review rows in row order (2 → 6), **one row at a time**. Never print a later
    row's findings or ask a later row's decisions until the current row is finished and committed:
    1. Run `python3 -B "<skill-dir>/scripts/wrap_up.py" findings --row <N>` for the current row
-      only, then re-read each item against the current tree. If an earlier row's fix already
-      resolved the item, or deleted or rewrote the code it targets, mark it
-      `skipped: resolved by <skill> fix` or `skipped: moot after <skill> fix`. If the row has no
-      findings left, relay the script's `note:` lines (they say how many optional items were
-      filtered, so the reviewers' counts reconcile), mark the row done and advance immediately to
-      the next row in the same turn.
+      only, then verify each item against the current tree and any referenced code or config
+      *before* asking decisions or applying fixes. If an earlier row's fix already resolved the
+      item, or deleted or rewrote the code it targets, mark it
+      `skipped: resolved by <skill> fix` or `skipped: moot after <skill> fix`. If concrete
+      evidence definitively disproves a finding (including one marked `DECISION`), resolve it as
+      `skipped: false positive` without prompting. If the row has no findings left, relay the
+      script's `note:` lines (they say how many optional items were filtered, so the reviewers'
+      counts reconcile), mark the row done and advance immediately to the next row in the same
+      turn.
       Otherwise, paste the full `findings --row <N>` report inline in assistant chat prose (shell
       tool output may be collapsed by the harness UI and does not count as printing the report).
-   2. **Ask decisions for this row only.** If any item is marked `DECISION`, ask only this row's
-      decision items (Harness notes: ask the user) in the same turn that prints this row's
-      findings, then wait for the user's reply. Before asking, read the code each option would
+      If every finding in the row was disproven as a false positive (no fixes and no prompts
+      remaining), precede the pasted report with a one-line lead-in:
+      `No prompt needed — every finding below was verified as a false positive (see Gate F below).`
+   2. **Ask decisions for this row only.** For any remaining unrefuted item marked `DECISION` (if
+      any doubt remains after step 2.1's check, ask rather than dismissing silently), ask only
+      this row's decision items (Harness notes: ask the user) in the same turn that prints this
+      row's findings, then wait for the user's reply. Before asking, read the code each option would
       change, far enough to name what else it affects. The user must be able to decide from the
       question alone, without the report, the diff, or a follow-up. For each decision item, put
       these in the question itself, in plain words (say what a code name does the first time it
@@ -147,10 +154,15 @@ decisions at once.
       finding. Run the repo's narrowest check that covers the touched files (from its
       AGENTS.md/Makefile/package.json), plus any configured file-size gate. If a check fails,
       fix that too before moving on.
-   4. Print a fix table under `### Gate F: <skill>`, as `Finding | File | Status`, where status is
-      `fixed`, `skipped: <reason>`, or `user-declined`. The only allowed skip reasons are a
-      verified false positive (state the evidence), the user declining, or resolved/moot after
-      an earlier row's fix (name that row).
+   4. Whenever any finding in the row is dismissed as a `false positive` without prompting, print
+      a short `**Dismissed as false positive (no prompt needed):**` bullet list directly above
+      the `### Gate F: <skill>` table — one concise bullet per item naming the finding number and
+      the concrete evidence checked (file/symbol/config/runtime).
+      Then print the fix table under `### Gate F: <skill>`, as `Finding | File | Status`, keeping
+      the `Status` cell short (`fixed`, `skipped: false positive`, `user-declined`,
+      `skipped: resolved by <skill> fix`, or `skipped: moot after <skill> fix`) rather than
+      packing paragraphs of proof into the table cell. The only allowed skip reasons are a
+      verified false positive, the user declining, or resolved/moot after an earlier row's fix.
    5. **Stop and wait for the user to commit every time a row changes files.** Whenever
       `git status --short` differs from the pre-flight `baseline` (in `.git/wrap-up/run/plan.json`),
       show `git status --short` and suggest the `commit:` subject from step 1, then **stop and
@@ -165,7 +177,7 @@ decisions at once.
 - **When to check:** After the phase's accepted items and user decisions are finalized (Gate F after step 2.2; `tooling-sync` after its Decide step) and **before** making any working-tree edits for that phase.
 - **Trigger bar:** Trigger only when the accepted work is a substantial dev effort: roughly 5 or more non-trivial changes across multiple files (excluding mechanical one-liners such as unused imports, typos, or isolated single-line fixes), OR any architectural/cross-cutting refactor, interface/contract redesign, or new subsystem/test suite that warrants planning first. Do not trigger on small, routine, or purely mechanical fix batches.
 - **Pause procedure (plain-text stop, no modal question tool):**
-  1. Make no working-tree edits for the current phase. (For `tooling-sync`, also do not write `.tooling-sync.json` and do not spawn the review wave.)
+  1. Make no working-tree edits for the current phase. (For `tooling-sync`, also do not write `.git/tooling-sync.json` and do not spawn the review wave.)
   2. Clear open progress items per `progress list` (Harness notes) so the turn ends cleanly.
   3. Output in chat prose (no extra handoff files):
      - One line stating why the accepted scope crossed the large-effort bar.
@@ -180,7 +192,7 @@ decisions at once.
 
 Inline rows:
 
-1. `tooling-sync`: load skill `tooling-sync` and follow it in row 1's mode (`lean`, `default`, or `full`), then Gate A. After `tooling-sync`'s Decide step and before Apply, check the **Plan-mode handoff** rule above against the user-chosen items. If it triggers, follow that pause procedure and include both chosen and declined/override tool decisions in the chat handoff list so the planned effort records all of them in `.tooling-sync.json` when applied; if the user replies `inline`, continue into Apply and Gate A.
+1. `tooling-sync`: load skill `tooling-sync` and follow it in row 1's mode (`lean`, `default`, or `full`), then Gate A. After `tooling-sync`'s Decide step and before Apply, check the **Plan-mode handoff** rule above against the user-chosen items. If it triggers, follow that pause procedure and include both chosen and declined/override tool decisions in the chat handoff list so the planned effort records all of them in `.git/tooling-sync.json` when applied; if the user replies `inline`, continue into Apply and Gate A.
 
    **Gate A — commit the tooling-sync changes**
 
@@ -193,10 +205,9 @@ Inline rows:
    2. **Stop and wait for the user to commit** the tooling-sync changes whenever `tooling-sync`
       modified the working tree (`git status --short` differs from `baseline`). Show
       `git status --short` and suggest a commit subject (`chore: sync repo tooling with mw-kit`).
-      This includes `.tooling-sync.json` (the incremental-sync memory tooling-sync writes), a
-      normal committed file *unless the user's global gitignore excludes it*; then it stays
-      local-only and won't appear here, which is fine: it still drives the next sync on this
-      machine. Do **not** spawn the rows 2–6 review wave until the user has committed Gate A's
+      Local sync state lives in `.git/tooling-sync.json` and never modifies the working tree,
+      so a report-only or override-only sync produces no Gate A commit stop. Do **not** spawn the
+      rows 2–6 review wave until the user has committed Gate A's
       changes. Once the user says it's committed, run `git status --short` and
       `git show --stat HEAD` to confirm the tree matches `baseline` and every follow-up from
       step 1 (e.g. a regenerated lockfile) is in the commit. If one isn't, add it now and wait for
@@ -221,7 +232,7 @@ Inline rows:
    - Ran: <row: skill — one-line outcome>, …
    - Skipped: <row: skill — reason>, …   (omit line if none)
    - Blocked: <row: skill — the gate that stopped it>, …   (omit line if none)
-   - Fixes: <N fixed, M skipped/declined> (Gate F)
+   - Fixes: <N fixed[, F false positive][, D declined][, M moot]> (Gate F)   (always include `<N> fixed`; omit zero dismissal buckets, e.g. `0 fixed, 1 false positive`)
    - Tree: clean | <N uncommitted files — commit before pushing>
    - Next: push is yours (`git push`), then open the PR.
    ```
@@ -244,8 +255,8 @@ Inline rows:
 - **Pre-flight makes no writes outside `.git/`.** The script writes only
   `.git/wrap-up/run/` (pre-flight facts, the plan, findings files) and the memo
   (`.git/wrap-up/<branch>`, after row 2). All of it is local git metadata, not a commit. The only
-  `~/.cache/mw-kit` clone or pull happens inside tooling-sync, when row 1 is picked. The
-  `.tooling-sync.json` write happens only inside tooling-sync.
+  `~/.cache/mw-kit` clone or pull happens inside tooling-sync, when row 1 is picked.
+  Tooling-sync's state write (`.git/tooling-sync.json`) also stays inside `.git/` and happens only inside tooling-sync.
 - **Subagents are read-only,** except their findings file under `.git/wrap-up/run/`. Only rows 2–6
   are ever delegated; tooling-sync, triage and correct always run inline because they prompt and write.
 
