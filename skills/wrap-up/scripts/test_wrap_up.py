@@ -12,6 +12,7 @@ def facts(**kw):
     f = {
         "toplevel": "/repo", "run": "/repo/.git/wrap-up/run", "branch": "feat", "protected": False,
         "base": "origin/main", "mb": "m" * 40, "head0": "h" * 40, "from": "m" * 40, "mode": "full",
+        "tracked": ["a.py"],
         "changed": ["a.py"], "changed_row2": ["a.py"], "added": 10, "added_row2": 10, "nondoc_added": 10,
         "file_lines": {"a.py": 10}, "test_changed": [], "doc_changed": [], "ui_changed": [],
         "manifests_changed": [], "repo_has_tests": True, "repo_has_ui": False, "others": 0,
@@ -162,6 +163,16 @@ class BuildTasks(unittest.TestCase):
         self.assertEqual(ids["F4"]["rows"], [4])
         self.assertEqual(ids["A"]["rows"], [2])
 
+    def test_full_files_by_row(self):
+        tracked = ["src/a.ts", "src/B.svelte", "test/a.test.ts", "test/fixtures/x.txt", "docs/a.md",
+                   "package-lock.json"]
+        for n, expected in [
+            (2, ["src/a.ts", "src/B.svelte"]), (3, ["src/a.ts", "src/B.svelte"]), (4, ["test/a.test.ts"]),
+            (5, ["src/B.svelte"]), (6, ["docs/a.md"]),
+        ]:
+            with self.subTest(row=n):
+                self.assertEqual(w.full_files(n, tracked), expected)
+
     def test_prompt_names_task_rows(self):
         for t in self.tasks("go full", repo_has_ui=True):
             self.assertIn(f"This task's rows: {', '.join(map(str, t['rows']))}.", t["prompt"])
@@ -180,7 +191,7 @@ def plan(picked, **modes):
     return {
         "picked": {str(n): {"skill": w.ROW_SKILL[n], "tier": "fast", "mode": modes.get(f"m{n}", "default"), "row": n}
                    for n in picked},
-        "tasks": [{"id": "A", "rows": list(picked)}],
+        "tasks": [{"id": "A", "rows": list(picked), "files": ["a.py"]}],
         "changed": ["a.py"],
     }
 
@@ -190,7 +201,8 @@ def fd(**kw):
 
 
 def merge(picked, rows_findings, **modes):
-    reports = {"A": {"reports": [{"row": n, "skill": w.ROW_SKILL[n], "complete": True, "findings": fs}
+    reports = {"A": {"reports": [{"row": n, "skill": w.ROW_SKILL[n], "complete": True, "read": ["a.py"],
+                                  "findings": fs}
                                  for n, fs in rows_findings.items()]}}
     return w.merge_findings(plan(picked, **modes), reports)
 
@@ -235,10 +247,19 @@ class Merge(unittest.TestCase):
         r = merge([2], {2: [fd(line=1), fd(line=50)]})
         self.assertEqual([x["id"] for x in r[2]["findings"]], ["2.1", "2.2"])
 
-    def test_incomplete_note(self):
-        reports = {"A": {"reports": [{"row": 2, "complete": False, "findings": []}]}}
-        r = w.merge_findings(plan([2]), reports)
-        self.assertEqual(r[2]["notes"], ["row 2 incomplete in A"])
+    def test_incomplete_reports(self):
+        p = plan([2])
+        p["tasks"][0]["files"] = ["a.py", "b.py"]
+        for complete, read, notes in [
+            (True, {"read": ["a.py", "b.py"]}, []),
+            (True, {"read": ["a.py"]}, ["row 2 incomplete in A: 1 of 2 files unread: b.py"]),
+            (True, {}, ["row 2 incomplete in A: 2 of 2 files unread: a.py, b.py"]),
+            (False, {"read": ["a.py", "b.py"]}, ["row 2 incomplete in A: reported incomplete"]),
+        ]:
+            with self.subTest(complete=complete, read=read):
+                rep = {"row": 2, "complete": complete, "findings": [], **read}
+                r = w.merge_findings(p, {"A": {"reports": [rep]}})
+                self.assertEqual(r[2]["notes"], notes)
 
 
 if __name__ == "__main__":

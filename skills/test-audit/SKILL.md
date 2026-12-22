@@ -51,6 +51,7 @@ Read each in-scope test file alongside the production module(s) it covers. Class
 - Never delete or weaken tests for genuine domain or boundary logic: parsing external formats, data/pricing/permission rules, error and edge conditions, security/auth/path-traversal boundaries (for example, root `/` vs relative paths), state/git-graph invariants, concurrency, or bug-fix regressions.
 - When collapsing `cross-layer-dup` suites, always keep 1 end-to-end smoke test proving the CLI/bridge wiring works.
 - Never add new Playwright, Cypress, or browser e2e specs; flag unrequested new e2e specs in a diff for deletion (confirming with the user).
+- A duplicate claim needs a named cover. For every `cross-layer-dup` or `same-path-dup` finding, name the covering test and its `file:line` in *Why*, after reading its body. If you cannot name one, do not report the finding. Delete or consolidate only after the break check in section 5 passes.
 
 ## 4. Execution & Delegation
 
@@ -79,4 +80,19 @@ Print a single `1..N` numbered findings list so the user or `wrap-up` Gate F can
 
 End with: `net: -<C> test cases, -<L> lines (<F> whole files to delete).` If nothing qualifies: `Test suite is lean. Nothing to prune.`
 
-- **Read-only vs standalone**: When invoked as a read-only review (such as inside `wrap-up`'s review wave), make no edits and return the report verbatim. When invoked standalone, default to stop-and-fix after presenting the report (allowing the user to exclude numbers), apply the deletions/consolidations, and run the project's test suite and linters to verify all remaining tests pass.
+- **Read-only vs standalone**: When invoked as a read-only review (such as inside `wrap-up`'s review wave), make no edits and return the report verbatim. When invoked standalone, default to stop-and-fix after presenting the report (allowing the user to exclude numbers), run the break check below on duplicates, apply the deletions/consolidations, and run the project's test suite and linters to verify all remaining tests pass.
+
+### Break check for duplicates
+
+Whoever applies the fixes runs this before deleting or consolidating a `cross-layer-dup` or `same-path-dup` test. A read-only review skips it, because it edits production code for a moment.
+
+1. Pick the production line whose behavior the candidate test guards, and break it (flip the condition, return the wrong value, or drop the branch).
+2. Run the candidate test and the named covering test, and nothing else.
+3. Undo your edit by hand. Never use `git checkout`, `git restore`, or a stash, which can also discard the user's uncommitted work. Confirm the file's `git diff` matches what it was before step 1.
+4. Decide:
+   - Both fail: the test is a duplicate. Apply the fix.
+   - Only the candidate fails: nothing else covers it. Keep it and mark the finding a false positive.
+   - The candidate passes: the break missed what it guards. Try one other line. If it still passes, keep the test and report it as unproven.
+   - The tests cannot run here: keep the test and say why.
+
+When one finding removes several cases, check each case that guards a different branch. For a consolidation, the covering test is the merged test.

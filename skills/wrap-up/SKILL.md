@@ -88,10 +88,19 @@ merges on whatever the earlier rows committed. `correct` runs after triage: it r
 2. Spawn every entry of its `tasks` in one batch (Harness notes), each with the prompt from
    `python3 -B "<skill-dir>/scripts/wrap_up.py" prompt <id>` and the entry's `tier`. If subagents or
    the tier's model are unavailable, run that prompt inline and note "ran inline: <reason>".
-3. When all tasks settle, run `python3 -B "<skill-dir>/scripts/wrap_up.py" findings`. Exit 1 lists
-   tasks whose findings file is missing or unreadable: re-run each listed prompt inline (or revive
-   the agent per the Harness notes), then run `findings` again. A partial review is not a
-   completed review.
+3. When all tasks settle, run `python3 -B "<skill-dir>/scripts/wrap_up.py" findings`. Exit 1 means a
+   review is missing or partial:
+   - `missing:` lines name tasks whose findings file is missing or unreadable. Re-run each listed
+     prompt inline (or revive the agent per the Harness notes).
+   - `note: row <N> incomplete in <task>` lines name the files the reviewer did not read, whatever
+     its `complete` flag says. Send that list back to the same agent, or read those files inline if
+     it cannot be revived: read them, apply the same skill, add any findings and the paths to the
+     existing findings file, and set `complete` to true. Never add a path nobody opened.
+
+   Then run `findings` again. If a task is still partial after one send-back, read the remaining
+   files inline. If that is not practical, continue, and mark the row `partial: <N> files unread` in
+   the completion block's `Ran:` line. `read` is the reviewer's own statement: if its summary or
+   findings contradict it, treat the review as partial.
 4. Run `python3 -B "<skill-dir>/scripts/wrap_up.py" memo` before Gate F, so Gate F's fix commits
    land in row 2's next delta and get reviewed then. It refuses to write for an incomplete row 2.
 
@@ -151,7 +160,9 @@ decisions at once.
       findings (both auto-accepted items and user-approved decisions); if it triggers, pause and
       hand off instead of editing, and continue here only if the user replies `inline`.
       Apply this row's fixes in this session, using the smallest change that resolves each
-      finding. Run the repo's narrowest check that covers the touched files (from its
+      finding. For row 4, run `test-audit`'s break check before deleting or consolidating a
+      duplicate; a test it keeps is `skipped: false positive`, with the check result as evidence.
+      Run the repo's narrowest check that covers the touched files (from its
       AGENTS.md/Makefile/package.json), plus any configured file-size gate. If a check fails,
       fix that too before moving on.
    4. Whenever any finding in the row is dismissed as a `false positive` without prompting, print

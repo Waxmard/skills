@@ -28,6 +28,10 @@ TEST_RE = re.compile(
 )
 DOC_RE = re.compile(r"\.(md|mdx|rst|adoc)$")
 UI_RE = re.compile(r"\.(tsx|jsx|vue|svelte|css|scss|html)$")
+SOURCE_RE = re.compile(
+    r"\.(py|js|mjs|cjs|ts|mts|cts|tsx|jsx|vue|svelte|css|scss|html|go|rs|rb|java|kt|swift|c|h|cc|cpp|cs|php|lua"
+    r"|sh|bash|zsh|sql|rules|bats|ya?ml)$"
+)
 REQ_RE = re.compile(r"requirements.*\.txt$")
 MANIFESTS = {"package.json", "pyproject.toml", "Cargo.toml", "go.mod", "Gemfile"}
 LOCKFILES = (
@@ -306,7 +310,7 @@ SHARED_BLOCK = (
 )
 
 CONTRACT = """When done, write `{out}`:
-`{{"task": "{tid}", "reports": [{{"row": <N>, "skill": "<name>", "complete": true, "summary": "<the skill report's header line and its net:/verdict line>", "findings": [{{"file": "<repo path>", "line": <int or null>, "severity": "critical|important|suggestion|nit", "tag": "<the skill's tag>", "title": "<one line>", "why": "<1-2 sentences>", "fix": "<concrete change or empty>", "rule": "<project rule cited, or null>", "needs_decision": <bool>}}]}}]}}`
+`{{"task": "{tid}", "reports": [{{"row": <N>, "skill": "<name>", "complete": true, "read": ["<path>", ...], "summary": "<the skill report's header line and its net:/verdict line>", "findings": [{{"file": "<repo path>", "line": <int or null>, "severity": "critical|important|suggestion|nit", "tag": "<the skill's tag>", "title": "<one line>", "why": "<1-2 sentences>", "fix": "<concrete change or empty>", "rule": "<project rule cited, or null>", "needs_decision": <bool>}}]}}]}}`
 
 One report per row in this task, in row order. This task's rows: {rows}. Use exactly these numbers for "row".
 
@@ -317,7 +321,9 @@ Severity mapping:
 
 Set `needs_decision` true when the finding has two valid fixes of different shape, changes behavior or user-facing copy, deletes pre-existing tests, or you are unsure it is real.
 
-If a skill fails partway, still write its report with `"complete": false` and the findings so far.
+Files assigned to this task are listed one per line in `{files}`. For each row, `read` lists the assigned files whose content you actually opened (in a diff review, whose diff you read), copied exactly as listed. A search hit or a file name is not reading. Read every assigned file. Wrap-up compares `read` with the list and sends the task back when files are missing.
+
+Set `"complete": true` only when every assigned file is in `read`. If you stop partway, still write the report with `"complete": false`, the files you did read, and the findings so far.
 
 Reply with one line per row, `row <N> <skill>: <count> findings`, and nothing else."""
 
@@ -331,6 +337,18 @@ DELTA_RULE = (
     "diff `git diff {mb}..{head0}` is context only; report findings only on lines changed in the first "
     "range, unless a change there breaks code elsewhere in the full range."
 )
+
+
+def full_files(n: int, tracked: list[str]) -> list[str]:
+    """Files a whole-repo reviewer of row n must read."""
+    files = [p for p in tracked if not EXCLUDE_RE.search(p)]
+    if n == 4:
+        return [p for p in files if TEST_RE.search(p) and SOURCE_RE.search(p)]
+    if n == 5:
+        return [p for p in files if UI_RE.search(p)]
+    if n == 6:
+        return [p for p in files if DOC_RE.search(p)]
+    return [p for p in files if SOURCE_RE.search(p) and not TEST_RE.search(p)]
 
 
 def build_prompt(tid: str, rows: list[int], picked: dict, f: dict, files: list[str], kind: str) -> str:
@@ -379,7 +397,8 @@ def build_prompt(tid: str, rows: list[int], picked: dict, f: dict, files: list[s
             parts.append("Load `ponytail-review` (mode: full) across all repo source files for a whole-repository pass.")
         else:
             parts.append(f"Load `{sk}` (mode: full) for a whole-repository pass.")
-    parts += ["", CONTRACT.format(out=out, tid=tid, rows=", ".join(map(str, rows)))]
+    parts += ["", CONTRACT.format(out=out, tid=tid, rows=", ".join(map(str, rows)),
+                                   files=f"{f['run']}/{tid}-files.txt")]
     return "\n".join(parts)
 
 
@@ -401,8 +420,9 @@ def build_tasks(picked: dict, f: dict) -> list[dict]:
     for n in (2, 3, 4, 5, 6):
         if n in picked and picked[n]["mode"] == "full":
             tid = f"F{n}"
-            tasks.append({"id": tid, "rows": [n], "tier": picked[n]["tier"], "files": [],
-                          "prompt": build_prompt(tid, [n], picked, f, [], "full")})
+            files = full_files(n, f["tracked"])
+            tasks.append({"id": tid, "rows": [n], "tier": picked[n]["tier"], "files": files,
+                          "prompt": build_prompt(tid, [n], picked, f, files, "full")})
     return tasks
 
 
@@ -424,6 +444,16 @@ def _near(a, b) -> bool:
         return False
 
 
+def report_gap(task: dict, rep: dict) -> str | None:
+    """Why a report does not cover its task, or None when it does."""
+    read = rep.get("read")
+    seen = {p for p in read if isinstance(p, str)} if isinstance(read, list) else set()
+    unread = [p for p in task["files"] if p not in seen]
+    if unread:
+        return f"{len(unread)} of {len(task['files'])} files unread: {', '.join(unread)}"
+    return None if rep.get("complete") is True else "reported incomplete"
+
+
 def merge_findings(plan: dict, reports: dict[str, dict]) -> dict[int, dict]:
     """Combine shards, filter, dedupe across rows, number. Returns {row: {...}}."""
     picked = {int(k): v for k, v in plan["picked"].items()}
@@ -441,8 +471,9 @@ def merge_findings(plan: dict, reports: dict[str, dict]) -> dict[int, dict]:
             r = rows[n]
             if rep.get("summary"):
                 r["summaries"].append(str(rep["summary"]))
-            if rep.get("complete") is not True:
-                r["incomplete"].append(t["id"])
+            gap = report_gap(t, rep)
+            if gap:
+                r["incomplete"].append(f"{t['id']}: {gap}")
             skill = rep.get("skill") or r["skill"]
             for fd in rep.get("findings", []):
                 if isinstance(fd, dict):
@@ -484,8 +515,7 @@ def merge_findings(plan: dict, reports: dict[str, dict]) -> dict[int, dict]:
         for k, fd in enumerate(kept, 1):
             fd["id"] = f"{n}.{k}"
         r["findings"] = kept
-        if r["incomplete"]:
-            r["notes"].append(f"row {n} incomplete in {', '.join(r['incomplete'])}")
+        r["notes"] += [f"row {n} incomplete in {entry}" for entry in r["incomplete"]]
     return rows
 
 
@@ -633,6 +663,7 @@ def collect_facts(top: str, missing: list[str]) -> dict:
     facts = {
         "toplevel": top, "run": str(wdir / "run"), "branch": branch, "protected": is_protected,
         "base": base, "mb": mb, "head0": head0, "from": frm, "mode": mode, "last": last,
+        "tracked": tracked,
         "changed": changed, "changed_row2": changed_row2, "added": added, "added_row2": added_row2,
         "nondoc_added": nondoc_added, "file_lines": file_lines,
         "test_changed": [p for p in changed if TEST_RE.search(p)],
@@ -739,6 +770,8 @@ def cmd_plan(a: argparse.Namespace) -> int:
     for old in run.glob("*.json"):
         if old.name != "preflight.json":
             old.unlink()
+    for t in tasks:
+        (run / f"{t['id']}-files.txt").write_text("".join(f"{p}\n" for p in t["files"]))
     plan = {
         k: f[k] for k in ("head0", "mb", "from", "mode", "base", "branch", "baseline", "changed", "run", "toplevel")
     }
@@ -806,7 +839,7 @@ def cmd_findings(a: argparse.Namespace) -> int:
         for r in rows.values():
             for note in r["notes"]:
                 print(f"note: {note}")
-        return 0
+        return 1 if any(r["incomplete"] for r in rows.values()) else 0
     r = rows.get(a.row)
     if r is None:
         print(f"row {a.row} not picked", file=sys.stderr)
@@ -843,7 +876,7 @@ def cmd_memo(a: argparse.Namespace) -> int:
         try:
             d = json.loads((Path(plan["run"]) / f"{t['id']}.json").read_text())
             rep = next(r for r in d["reports"] if r.get("row") == 2)
-            ok = rep.get("complete") is True
+            ok = report_gap(t, rep) is None
         except (OSError, ValueError, KeyError, StopIteration, TypeError, AttributeError):
             ok = False
         if not ok:
