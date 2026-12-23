@@ -165,10 +165,11 @@ class BuildTasks(unittest.TestCase):
 
     def test_full_files_by_row(self):
         tracked = ["src/a.ts", "src/B.svelte", "test/a.test.ts", "test/fixtures/x.txt", "docs/a.md",
-                   "package-lock.json"]
+                   "package-lock.json", "ios/PadText.swift", "ios/AppTests/PadTests.swift", "ios/Package.swift"]
+        source = ["src/a.ts", "src/B.svelte", "ios/PadText.swift", "ios/Package.swift"]
         for n, expected in [
-            (2, ["src/a.ts", "src/B.svelte"]), (3, ["src/a.ts", "src/B.svelte"]), (4, ["test/a.test.ts"]),
-            (5, ["src/B.svelte"]), (6, ["docs/a.md"]),
+            (2, source), (3, source), (4, ["test/a.test.ts", "ios/AppTests/PadTests.swift"]),
+            (5, ["src/B.svelte", "ios/PadText.swift"]), (6, ["docs/a.md"]),
         ]:
             with self.subTest(row=n):
                 self.assertEqual(w.full_files(n, tracked), expected)

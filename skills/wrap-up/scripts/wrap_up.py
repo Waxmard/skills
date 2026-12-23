@@ -25,9 +25,10 @@ from datetime import date
 
 TEST_RE = re.compile(
     r"(^|/)(test|tests|__tests__)/|\.(test|spec)\.[^/]+$|_test\.go$|\.bats$|^test_.*\.py$|/test_.*\.py$"
+    r"|Tests?\.swift$"
 )
 DOC_RE = re.compile(r"\.(md|mdx|rst|adoc)$")
-UI_RE = re.compile(r"\.(tsx|jsx|vue|svelte|css|scss|html)$")
+UI_RE = re.compile(r"\.(tsx|jsx|vue|svelte|css|scss|html)$|(?<!Test)(?<!Tests)(?<!Package)\.swift$")
 SOURCE_RE = re.compile(
     r"\.(py|js|mjs|cjs|ts|mts|cts|tsx|jsx|vue|svelte|css|scss|html|go|rs|rb|java|kt|swift|c|h|cc|cpp|cs|php|lua"
     r"|sh|bash|zsh|sql|rules|bats|ya?ml)$"
