@@ -1,4 +1,8 @@
+import os
+import subprocess
 import sys
+import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -44,6 +48,11 @@ class Verdicts(unittest.TestCase):
         v = by_row(facts(mode="delta", changed_row2=[]))[2]
         self.assertEqual(v["verdict"], "skip")
         self.assertIn("reply `full`", v["why"])
+
+    def test_row6_runs_on_deleted_files(self):
+        v = by_row(facts(deleted=["x.py"]))[6]
+        self.assertEqual(v["verdict"], "RUN")
+        self.assertIn("1 files deleted", v["why"])
 
     def test_row7_protected(self):
         v = by_row(facts(bot_branches=2, protected=True, branch="main"))[7]
@@ -184,6 +193,10 @@ class BuildTasks(unittest.TestCase):
         self.assertIn("/repo/.git/wrap-up/run/A.json", t["prompt"])
         self.assertEqual(t["rows"], [2, 3, 4])
 
+    def test_docs_audit_may_report_unchanged_docs_unless_lean(self):
+        self.assertIn("unchanged doc files", self.tasks("6")[0]["prompt"])
+        self.assertNotIn("unchanged doc files", self.tasks("6 lean")[0]["prompt"])
+
     def test_strongest_tier_wins(self):
         self.assertEqual(self.tasks("3@strong 4")[0]["tier"], "strong")
 
@@ -216,6 +229,12 @@ class Merge(unittest.TestCase):
     def test_docs_audit_excuse_needs_decision(self):
         r = merge([6], {6: [fd(tag="excuse"), fd(tag="stale", line=40)]})
         self.assertEqual([x.get("needs_decision") for x in r[6]["findings"]], [True, None])
+
+    def test_dead_doc_needs_decision_and_collapses_per_file(self):
+        dead = {"file": "old.md", "line": None, "tag": "dead-doc"}
+        r = merge([6], {6: [fd(**dead), fd(**dead), fd(**{**dead, "file": "b.md"})]})
+        self.assertEqual([x["file"] for x in r[6]["findings"]], ["old.md", "b.md"])
+        self.assertTrue(all(x["needs_decision"] for x in r[6]["findings"]))
 
     def test_suggestion_needs_fix(self):
         r = merge([2], {2: [fd(severity="suggestion", fix=""), fd(severity="suggestion", line=50)]})
@@ -261,6 +280,46 @@ class Merge(unittest.TestCase):
                 rep = {"row": 2, "complete": complete, "findings": [], **read}
                 r = w.merge_findings(p, {"A": {"reports": [rep]}})
                 self.assertEqual(r[2]["notes"], notes)
+
+
+class DocNotes(unittest.TestCase):
+    def test_growth_note(self):
+        notes = w.doc_notes(facts(docs_old=50_000, docs_now=61_000))
+        self.assertEqual(len(notes), 1)
+        self.assertIn("22%", notes[0])
+        self.assertIn("6@full", notes[0])
+
+    def test_no_growth_note_at_or_below_thresholds(self):
+        for old, now in ((50_000, 60_000), (5_000, 9_000), (0, 90_000)):
+            with self.subTest(old=old, now=now):
+                self.assertEqual(w.doc_notes(facts(docs_old=old, docs_now=now)), [])
+
+    def test_big_agents_file(self):
+        notes = w.doc_notes(facts(agents_big={"AGENTS.md": 19_041}))
+        self.assertEqual(len(notes), 1)
+        self.assertIn("19.0 KB", notes[0])
+
+    def test_doc_facts_compares_with_90_days_ago(self):
+        with tempfile.TemporaryDirectory() as top:
+            def commit(days_ago):
+                when = f"{int(time.time()) - days_ago * 86400} +0000"
+                env = {**os.environ, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
+                subprocess.run(["git", "add", "."], cwd=top, check=True)
+                subprocess.run(
+                    ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                     "-c", "core.hooksPath=/dev/null", "commit", "-qm", "c"],
+                    cwd=top, env=env, check=True,
+                )
+
+            subprocess.run(["git", "init", "-q"], cwd=top, check=True)
+            (Path(top) / "a.md").write_text("x" * 100)
+            (Path(top) / "CHANGELOG.md").write_text("x" * 5000)
+            commit(100)
+            (Path(top) / "a.md").write_text("x" * 300)
+            commit(0)
+            self.assertEqual(
+                w.doc_facts(top, "HEAD"), {"docs_now": 300, "docs_old": 100, "agents_big": {}}
+            )
 
 
 if __name__ == "__main__":

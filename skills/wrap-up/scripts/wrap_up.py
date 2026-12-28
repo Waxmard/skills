@@ -28,6 +28,7 @@ TEST_RE = re.compile(
     r"|Tests?\.swift$"
 )
 DOC_RE = re.compile(r"\.(md|mdx|rst|adoc)$")
+CHANGELOG_RE = re.compile(r"(^|/)CHANGELOG[^/]*$", re.I)
 UI_RE = re.compile(r"\.(tsx|jsx|vue|svelte|css|scss|html)$|(?<!Test)(?<!Tests)(?<!Package)\.swift$")
 SOURCE_RE = re.compile(
     r"\.(py|js|mjs|cjs|ts|mts|cts|tsx|jsx|vue|svelte|css|scss|html|go|rs|rb|java|kt|swift|c|h|cc|cpp|cs|php|lua"
@@ -67,6 +68,7 @@ COMMIT_SUBJECT = {
     6: "docs: trim redundant comments and docs",
 }
 MAX_FILES_ONE_TASK, MAX_LINES_ONE_TASK, MAX_FILES_SHARD, MAX_LINES_SHARD = 30, 1500, 15, 1500
+DOC_WINDOW, DOC_GROWTH, DOC_GROWTH_MIN, AGENTS_MAX = "90 days ago", 1.2, 10_000, 10_000
 
 
 def git(*args: str, cwd: str | Path | None = None) -> str:
@@ -156,6 +158,8 @@ def verdicts(f: dict) -> list[dict]:
     parts = []
     if f["doc_changed"]:
         parts.append(f"{len(f['doc_changed'])} doc files changed")
+    if f.get("deleted"):
+        parts.append(f"{len(f['deleted'])} files deleted")
     if A >= 100:
         parts.append(f"+{A} lines")
     if parts:
@@ -320,7 +324,9 @@ Severity mapping:
 - interface-review: HIGH -> critical, MEDIUM -> important, LOW and Pre-existing -> suggestion.
 - test-audit, docs-audit, ponytail-review, ponytail-audit: every finding -> important; an item the skill calls optional or taste -> nit.
 
-Set `needs_decision` true when the finding has two valid fixes of different shape, changes behavior or user-facing copy, deletes pre-existing tests, or you are unsure it is real.
+Set `needs_decision` true when the finding has two valid fixes of different shape, changes behavior or user-facing copy, deletes pre-existing tests, deletes or merges away a whole file, or you are unsure it is real.
+
+For docs-audit `dead-doc` findings, set `line` to null and list moved facts and inbound links in `fix`.
 
 Files assigned to this task are listed one per line in `{files}`. For each row, `read` lists the assigned files whose content you actually opened (in a diff review, whose diff you read), copied exactly as listed. A search hit or a file name is not reading. Read every assigned file. Wrap-up compares `read` with the list and sends the task back when files are missing.
 
@@ -385,6 +391,11 @@ def build_prompt(tid: str, rows: list[int], picked: dict, f: dict, files: list[s
                 line = f"- Row 4: `test-audit` (mode: {m})"
             else:
                 line = f"- Row 6: `docs-audit` (mode: {m})"
+                if m != "lean" and files:
+                    line += (
+                        ". Exception to the file list above: also report unchanged doc files that a "
+                        "change in this diff makes stale or dead."
+                    )
             parts.append(line)
     elif kind == "ui":
         parts.append(
@@ -498,8 +509,12 @@ def merge_findings(plan: dict, reports: dict[str, dict]) -> dict[int, dict]:
                 continue
             if full and fd.get("file") not in changed:
                 fd["needs_decision"] = True
-            if fd["skill"] == "docs-audit" and fd.get("tag") == "excuse":
+            if fd["skill"] == "docs-audit" and fd.get("tag") in ("excuse", "dead-doc"):
                 fd["needs_decision"] = True
+            if fd.get("tag") == "dead-doc" and any(
+                k.get("tag") == "dead-doc" and k.get("file") == fd.get("file") for k in kept
+            ):
+                continue
             dup = next(
                 (k for kn, k in kept_all
                  if kn != n and k.get("file") == fd.get("file") and _near(k.get("line"), fd.get("line"))),
@@ -547,6 +562,45 @@ def numstat(rng: str, top: str) -> list[tuple[int, int, str]]:
         else:
             i += 1
         out.append((0 if a == "-" else int(a), 0 if d == "-" else int(d), p))
+    return out
+
+
+def doc_sizes(top: str, rev: str) -> dict[str, int]:
+    out = {}
+    for rec in git_z("ls-tree", "-r", "-l", rev, cwd=top):
+        meta, path = rec.split("\t", 1)
+        mode, kind, _, size = meta.split()
+        if kind != "blob" or mode == "120000" or not DOC_RE.search(path):
+            continue
+        if not CHANGELOG_RE.search(path) and not EXCLUDE_RE.search(path):
+            out[path] = int(size)
+    return out
+
+
+def doc_facts(top: str, head0: str) -> dict:
+    now = doc_sizes(top, head0)
+    old = git("rev-list", "-1", f"--before={DOC_WINDOW}", head0, cwd=top)
+    return {
+        "docs_now": sum(now.values()),
+        "docs_old": sum(doc_sizes(top, old).values()) if old else 0,
+        "agents_big": {p: s for p, s in now.items() if p.rsplit("/", 1)[-1] == "AGENTS.md" and s > AGENTS_MAX},
+    }
+
+
+def doc_notes(f: dict) -> list[str]:
+    if not installed(f, 6):
+        return []
+    old, now = f.get("docs_old", 0), f.get("docs_now", 0)
+    out = []
+    if old and now > old * DOC_GROWTH and now - old >= DOC_GROWTH_MIN:
+        out.append(
+            f"docs grew {now / old - 1:.0%} in 90 days ({old / 1000:.0f} KB to {now / 1000:.0f} KB): "
+            "consider a full docs audit (`go 6@full`)"
+        )
+    out += [
+        f"`{p}` is {s / 1000:.1f} KB and agents load it into context: consider trimming it (`go 6@full`)"
+        for p, s in sorted(f.get("agents_big", {}).items())
+    ]
     return out
 
 
@@ -669,6 +723,7 @@ def collect_facts(top: str, missing: list[str]) -> dict:
         "nondoc_added": nondoc_added, "file_lines": file_lines,
         "test_changed": [p for p in changed if TEST_RE.search(p)],
         "doc_changed": [p for p in changed if DOC_RE.search(p)],
+        "deleted": git_z("diff", "--name-only", "--diff-filter=D", f"{mb}...{head0}", cwd=top),
         "ui_changed": [p for p in changed if UI_RE.search(p)],
         "manifests_changed": [p for p in changed if p.rsplit("/", 1)[-1] in MANIFESTS or REQ_RE.search(p.rsplit("/", 1)[-1])],
         "repo_has_tests": any(TEST_RE.search(p) for p in tracked),
@@ -677,6 +732,7 @@ def collect_facts(top: str, missing: list[str]) -> dict:
         "bot_branches": bot_branches,
         "scope": scope, "installed": inst, "notes": notes,
         "correct_age": correct_age, "correct_commits": correct_commits,
+        **doc_facts(top, head0),
     }
     facts["verdicts"] = verdicts(facts)
     return facts
@@ -689,7 +745,7 @@ def save_preflight(facts: dict) -> None:
 
 
 def render_report(f: dict) -> str:
-    out = [f"> {n}" for n in f["notes"]]
+    out = [f"> {n}" for n in (*f["notes"], *doc_notes(f))]
     if out:
         out.append("")
     out += ["| # | Skill | Verdict | Tier | Why |", "|---|---|---|---|---|"]
@@ -767,6 +823,7 @@ def cmd_plan(a: argparse.Namespace) -> int:
         return 2
     picked = res["rows"]
     tasks = build_tasks(picked, f)
+    full_docs = 6 in picked and picked[6]["mode"] == "full"
     run = Path(f["run"])
     for old in run.glob("*.json"):
         if old.name != "preflight.json":
@@ -781,7 +838,7 @@ def cmd_plan(a: argparse.Namespace) -> int:
     (run / "plan.json").write_text(json.dumps(plan, indent=1))
     print(json.dumps({
         "picked": [{"row": n, "skill": v["skill"], "mode": v["mode"], "tier": v["tier"]} for n, v in picked.items()],
-        "notes": res["notes"],
+        "notes": [*res["notes"], *([] if full_docs else doc_notes(f))],
         "inline_before": [1] if 1 in picked else [],
         "tasks": [{"id": t["id"], "rows": t["rows"], "tier": t["tier"], "files_count": len(t["files"])} for t in tasks],
         "inline_after": [n for n in (7, 8) if n in picked],

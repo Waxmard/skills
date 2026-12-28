@@ -4,10 +4,11 @@ description: >-
   Use when auditing, trimming, or pruning code comments and markdown docs in a
   branch diff or whole repo (lean, default, or full mode). Cuts restated code,
   docs that restate behavior the code defines, change narration, commented-out
-  code, padded prose, and stale references, and reports comments that excuse a
+  code, padded prose, and stale references, proposes deleting or merging whole
+  docs that have served their purpose, and reports comments that excuse a
   shortcut, while keeping why-comments. Trigger: "audit docs", "audit
   comments", "too many comments", "over-documented", "trim docs", "trim the
-  spec", "docs spa day", or /docs-audit.
+  spec", "too many docs", "delete old docs", "docs spa day", or /docs-audit.
 ---
 
 Audits code comments and markdown docs to cut what a reader doesn't need, while keeping every comment that explains why. The code is the source of truth, so the best outcome is a shorter diff that loses nothing the code can't show.
@@ -34,8 +35,8 @@ Missing `git`: stop.
 4. Exclude machine-authored paths everywhere: lockfiles, snapshots, `dist/`, `build/`, `coverage/`, `*.min.*`, `*.map`, `*.gen.*`, `*.generated.*`, `vendor/`, `third_party/`, `node_modules/`, and binaries. Doc files are `*.md`, `*.mdx`, `*.rst`, `*.adoc`; every other text file is source.
 5. Read the root `AGENTS.md` (or `CLAUDE.md` / `GEMINI.md` when there is no `AGENTS.md`) for a comment or docs convention. A project convention overrides every tag below.
 6. Set the scope:
-   - **`lean`**: only comment lines and doc lines added in the range (`+` lines of `git diff <range>`). Flag only clear bloat; never flag untouched lines.
-   - **Default**: every file changed in the range, read in full, plus repo doc files that mention a changed file's path or a changed CLI flag, config key, or exported name (find them with `git grep -l -F <name> -- '*.md' '*.mdx' '*.rst' '*.adoc'`). Check those extra doc files only for `doc-dup`, `stale`, and `restates-behavior`. If invoked standalone on a clean branch with no commits ahead of base and no dirty files, switch to `full` and say so in the report header.
+   - **`lean`**: only comment lines and doc lines added in the range (`+` lines of `git diff <range>`). Flag only clear bloat; never flag untouched lines. `dead-doc` applies only to doc files the range adds.
+   - **Default**: every file changed in the range, read in full, plus repo doc files that mention a changed file's path or a changed CLI flag, config key, or exported name (find them with `git grep -l -F <name> -- '*.md' '*.mdx' '*.rst' '*.adoc'`). Check those extra doc files only for `doc-dup`, `stale`, `restates-behavior`, and `dead-doc`. If invoked standalone on a clean branch with no commits ahead of base and no dirty files, switch to `full` and say so in the report header.
    - **`full`**: every tracked doc file, plus the comment lines of every tracked source file. Don't read whole source files: list comment lines with the next line of code, and open the enclosing block only to confirm a finding:
      ```bash
      git grep -n -A1 -E '^[[:space:]]*(#|//|/\*|\*|--|"""|'"'''"')' -- . ':!*.md' ':!*.mdx' ':!*.rst' ':!*.adoc'
@@ -65,6 +66,12 @@ Classify every finding with one tag and one action:
   - an inline list of columns, flags, or files that a link to the canonical source could replace
   - two or more consecutive blank lines
 - **`doc-dup` (`merge`)**: the same instructions or facts in two or more files (README and a docs page both explaining setup, a doc copying a script's `--help`). Keep the one canonical copy and replace the others with a link. The exception is a shipped artifact: a docstring, `--help` string, or README section that travels inside the package (npm tarball, PyPI wheel, published binary) must stay self-contained, because its readers never receive the repo doc. Keep that copy's one-line contract and let the repo doc carry the detail — a "see `docs/…`" pointer is fine beside that line, never instead of it.
+- **`dead-doc` (`delete-file` or `merge-file`)**: a whole doc file that no longer earns its place. For each doc file in scope, name who reads it and what they would lose without it. Flag the file only on one of these grounds, and cite the evidence:
+  - It describes finished work: a plan, spike, investigation, or status report whose outcome has shipped or been dropped.
+  - Its subject is gone: the feature, service, or workflow it covers no longer exists in the repo.
+  - Another doc or the code already covers most of it. List each fact found only here. Use `merge-file` when any are worth keeping and name the destination heading for each; otherwise use `delete-file`.
+
+  Having no inbound links is a reason to look closer, never a ground. Before flagging, search for the file's name and its parent directory (`git grep -n -F`), because scripts and tools often read docs by folder. A file that a tool, build, or convention loads is not dead. When only part of a file is dead, use the passage-level tags instead.
 - **`stale` (`fix` or `delete`)**: a comment or doc that names a removed or renamed file, flag, config key, function, or behavior. Fix it if the concept still exists; delete it if it doesn't.
 - **`excuse` (`fix-code`)**: a comment or doc sentence that admits a shortcut and names no outside cause: `hack`, `not ideal`, `for now`, `temporary`, `should really`, a swallowed error or skipped check with only a justification, a `TODO` with no issue or owner, or a doc line that tells the reader to work around a defect the repo could fix (`remember to update both lists`, `rerun the flaky test`). An outside cause is an issue link, an upstream bug, a platform or spec limit, or a `ponytail:` marker; with one, the comment is a why-comment. The fix is the code change that removes the shortcut, with the comment deleted in the same change. Report-only in standalone `docs-audit`: never make that change during a `docs-audit` edit pass.
 
@@ -82,11 +89,13 @@ Never flag:
 - Docs for readers who never see the source: a shipped package's usage and API reference, `--help` text, and end-user guides. `restates-behavior` doesn't apply to them.
 - Agent-instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `SKILL.md`) are docs: audit them, but never delete a rule an agent needs; only cut repetition and padding.
 
+`dead-doc` never applies to `README`, `CHANGELOG`, `CONTRIBUTING`, `LICENSE`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `SKILL.md`, ADRs, release notes, postmortems, or issue and PR templates. Move any decision, prohibition, or open work item that exists only in a dead doc before deleting it: decisions and rules go to the doc that owns the topic, and open work goes in the report as a ticket to file.
+
 ## 4. Execution
 
 `lean` and default always run inline, with no subagents.
 
-`full` with more than 30 files in scope: group the files by top-level directory (at most 15 files per group) and spawn one read-only subagent per group (Harness notes), each applying every tag except `doc-dup` to its files only. Then run `doc-dup` across all doc files yourself and merge the reports, dropping duplicates.
+`full` with more than 30 files in scope: group the files by top-level directory (at most 15 files per group) and spawn one read-only subagent per group (Harness notes), each applying every tag to its files only, except `doc-dup` and the "another doc covers it" ground of `dead-doc`. Then run those two across all doc files yourself and merge the reports, dropping duplicates.
 
 ## Harness notes
 
@@ -104,12 +113,14 @@ Print a single `1..N` numbered findings list so the user or caller can reference
 ```markdown
 # Docs Audit Report (<mode>: <N> files inspected)
 
-1. **`<file>:<line-range>`**: `<tag>` (`delete` | `shrink` | `merge` | `fix` | `fix-code`): <what>
+1. **`<file>:<line-range>`**: `<tag>` (`delete` | `shrink` | `merge` | `fix` | `fix-code` | `delete-file` | `merge-file`): <what>
    - *Why*: <1 sentence; for `doc-dup`, `stale`, and `restates-behavior`, cite the other file, the removed symbol, or the defining source or test at `file:line`>.
    - *Fix*: <delete lines X-Y | replace with "<shorter text>" | replace with a link to `<file>#<heading>` | the code change that removes the shortcut>.
 ```
 
+`dead-doc` findings use the file path with no line range. Their *Fix* names the destination of each moved fact and every inbound link to update, as `file:line`.
+
 End with: `net: -<L> lines (<C> comment lines, <D> doc lines).` `excuse` findings don't count toward `net:`. If nothing qualifies: `Docs are lean. Nothing to prune.` Never list suspicions you checked and dropped.
 
 - **Read-only vs standalone**: when invoked as a read-only review, make no edits and return the report verbatim. When invoked standalone, ask the user before applying fixes (they may exclude numbers; load `docs-style` before rewriting any kept prose), apply the chosen ones except `excuse`, then run the project's checks (from its `AGENTS.md`, Makefile, or package.json) for the touched files.
-- **Doc budgets**: after applying fixes standalone, when the repo root has `doc-budgets.json`, lower the cap of each listed file that shrank to its new byte size plus 1,000, rounded up to the next 1,000; never raise a cap.
+- **Whole-file removals**: ask about each `dead-doc` file by name, even when the user approves everything else. Delete only confirmed files. Move the unique facts first, then delete the file, then fix the inbound links.

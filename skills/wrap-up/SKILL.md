@@ -162,6 +162,8 @@ decisions at once.
       Apply this row's fixes in this session, using the smallest change that resolves each
       finding. For row 4, run `test-audit`'s break check before deleting or consolidating a
       duplicate; a test it keeps is `skipped: false positive`, with the check result as evidence.
+      For an approved `dead-doc` finding, move the unique facts first, then delete the file, then
+      fix the inbound links it lists.
       Run the repo's narrowest check that covers the touched files (from its
       AGENTS.md/Makefile/package.json), plus any configured file-size gate. If a check fails,
       fix that too before moving on.
@@ -169,11 +171,10 @@ decisions at once.
       a short `**Dismissed as false positive (no prompt needed):**` bullet list directly above
       the `### Gate F: <skill>` table — one concise bullet per item naming the finding number and
       the concrete evidence checked (file/symbol/config/runtime).
-      Then print the fix table under `### Gate F: <skill>`, as `Finding | File | Status`, keeping
-      the `Status` cell short (`fixed`, `skipped: false positive`, `user-declined`,
-      `skipped: resolved by <skill> fix`, or `skipped: moot after <skill> fix`) rather than
-      packing paragraphs of proof into the table cell. The only allowed skip reasons are a
-      verified false positive, the user declining, or resolved/moot after an earlier row's fix.
+      Then print the fix table under `### Gate F: <skill>`, as `Finding | File | Status`. Use only
+      these `Status` values: `fixed`, `skipped: false positive`, `user-declined`,
+      `skipped: resolved by <skill> fix`, or `skipped: moot after <skill> fix`. Keep paragraphs of
+      proof out of the table cell.
    5. **Stop and wait for the user to commit every time a row changes files.** Whenever
       `git status --short` differs from the pre-flight `baseline` (in `.git/wrap-up/run/plan.json`),
       show `git status --short` and suggest the `commit:` subject from step 1, then **stop and
