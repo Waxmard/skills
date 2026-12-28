@@ -66,7 +66,7 @@ For each picked class, in table order:
 1. Make the change at the level picked.
 2. Prove the check fails on a real past mistake: restore the offending lines from the cited commit or session, run the repo's check command, confirm it fails with the new error, then undo the restore. A check never seen failing proves nothing.
 3. Delete the prose rule this check replaces from the agent instruction file. Rules that nothing enforces stay; rules a check enforces go.
-4. Show `git status --short`, suggest a Conventional Commit subject, and stop until the user commits. Never commit or push.
+4. Show `git status --short`, suggest a Conventional Commit subject, and stop until the user commits. End the message with the line "Reply `committed` to continue." on its own, without the quotes. Leave it out when the message also asks the user something else. Never commit or push.
 
 An exception to a new check needs the user's approval and goes in that check's allow-list, not in an inline suppression.
 

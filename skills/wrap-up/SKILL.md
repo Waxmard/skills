@@ -31,6 +31,7 @@ Steps below use neutral verbs. Map them to your harness:
 | run the script | `bash` tool, never `eval` (its env omits custom exports) | the shell | the shell |
 | progress list | `todo` (`init`/`done`; at Gate A/F commit gates or a plan-mode handoff stop, clear open items with `todo rm` targeting the active phase, e.g. `phase="Tasks"`, instead of non-existent `block`, then re-`init` remaining items from `.git/wrap-up/run/plan.json` on resume) | TodoWrite | numbered checklist printed in chat |
 | ask the user | `ask` tool; decision context goes inside the form (`<p>`, `<ul>`), since the form is what the user reads when deciding | AskUserQuestion; each option's change and cost go in its description, the rest in chat prose directly above the question | plain-text question |
+| commit reply line | `/cm` looks for this exact line and puts `committed` in the prompt box after the commit succeeds | the user types it | the user types it |
 | ask to switch to plan mode | ask the user to run `/plan` (do not switch automatically) | ask the user to switch to plan mode (Shift+Tab or `/plan`; do not call `EnterPlanMode` automatically) | ask the user to start a planning turn or fresh planning session |
 
 ## Prerequisites & Required Tools
@@ -178,7 +179,9 @@ decisions at once.
    5. **Stop and wait for the user to commit every time a row changes files.** Whenever
       `git status --short` differs from the pre-flight `baseline` (in `.git/wrap-up/run/plan.json`),
       show `git status --short` and suggest the `commit:` subject from step 1, then **stop and
-      wait for the user to commit**. Never carry straight on to the next row while changes are
+      wait for the user to commit**. End the message with the line
+      "Reply `committed` to continue." on its own, without the quotes. Leave it out when the
+      message also asks the user something else. Never carry straight on to the next row while changes are
       uncommitted, even if the next row touches the same files. Advance to the next row only after
       the user commits and `git status --short` matches `baseline`.
 3. If no row had findings after exclusions, print "Gate F: no findings to fix" and continue
@@ -217,6 +220,8 @@ Inline rows:
    2. **Stop and wait for the user to commit** the tooling-sync changes whenever `tooling-sync`
       modified the working tree (`git status --short` differs from `baseline`). Show
       `git status --short` and suggest a commit subject (`chore: sync repo tooling with mw-kit`).
+      End the message with the line "Reply `committed` to continue." on its own, without the
+      quotes. Leave it out when the message also asks the user something else.
       Local sync state lives in `.git/tooling-sync.json` and never modifies the working tree,
       so a report-only or override-only sync produces no Gate A commit stop. Do **not** spawn the
       rows 2–6 review wave until the user has committed Gate A's
