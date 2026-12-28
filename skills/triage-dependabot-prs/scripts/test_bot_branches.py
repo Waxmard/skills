@@ -48,6 +48,13 @@ class Redundancy(unittest.TestCase):
         head = {"package.json": '"eslint": "^10.0.0"\n"other": "1"\n'}
         self.assertIsNone(r.redundancy(ch, head))
 
+    def test_files_gone(self):
+        gone = {"files": ["uv.lock"], "types": ["modify/delete"]}
+        self.assertEqual(r.files_gone(["uv.lock"], gone), "every file it changes was deleted in HEAD")
+        self.assertIsNone(r.files_gone(["uv.lock", "package.json"], gone))
+        self.assertIsNone(r.files_gone(["uv.lock"], {"files": ["uv.lock"], "types": ["content"]}))
+        self.assertIsNone(r.files_gone(["uv.lock"], None))
+
 
 class Filters(unittest.TestCase):
     def test_infra(self):

@@ -159,6 +159,12 @@ def redundancy(changes: list[dict], head_texts: dict[str, str]) -> str | None:
     return None
 
 
+def files_gone(files: list[str], conflicts: dict[str, list[str]] | None) -> str | None:
+    if conflicts and conflicts["types"] == ["modify/delete"] and set(files) <= set(conflicts["files"]):
+        return "every file it changes was deleted in HEAD"
+    return None
+
+
 def manifest_specs() -> list[str]:
     return [f":(glob)**/{m}" for m in MANIFESTS]
 
@@ -223,6 +229,7 @@ def branch_entry(top: str, b: str, notes: list[str]) -> dict:
         p = subprocess.run(["git", "show", f"HEAD:{f}"], cwd=top, capture_output=True, text=True)
         head_texts[f] = p.stdout if p.returncode == 0 else ""
     bases = [os.path.basename(f) for f in files]
+    conflicts = predict_conflicts(top, r, notes)
     return {
         "branch": b,
         "subject": subject,
@@ -236,9 +243,9 @@ def branch_entry(top: str, b: str, notes: list[str]) -> dict:
         "touches_infra": any(INFRA_RE.search(f) for f in files),
         "touches_build_config": any(BUILD_RE.search(f) for f in files),
         "onboarding": bool(bases) and all(x in ONBOARDING_FILES for x in bases),
-        "conflicts": predict_conflicts(top, r, notes),
+        "conflicts": conflicts,
         "small_diff": added + deleted < 200,
-        "redundant": redundancy(changes, head_texts),
+        "redundant": redundancy(changes, head_texts) or files_gone(files, conflicts),
     }
 
 
