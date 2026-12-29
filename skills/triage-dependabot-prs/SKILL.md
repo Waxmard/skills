@@ -62,6 +62,8 @@ Present `branches` numbered, each with its `subject`, `redundant` (spell out the
 
 A branch's contribution is always read three-dot (`HEAD...origin/<branch>`), never two-dot: on an old-base branch, two-dot shows thousands of lines of `main`'s later work that the merge will not revert.
 
+**Rewritten target.** If `files` lists far more than the bump explains, the target was probably rebased after the bot branched. Read the bot's own commit with `git show origin/<branch>`, assess only that change, and defer the branch for bot rebase.
+
 **Redundant branches.** The script flags `payload already in HEAD`, `target dep no longer exists in HEAD` and `every file it changes was deleted in HEAD`. The last two would produce a modify/delete conflict or bump something the repo no longer uses. Recommend skip for all three, with the reason spelled out so the user isn't left guessing why a real-looking version change is being skipped. The bot closes these on its next run.
 
 **Onboarding branches are config adoption, not bumps.** When `onboarding` is true (a branch whose only payload is a first `.github/dependabot.yml`), no dependency changes, so the signal table doesn't apply. Assess who starts receiving bot PRs (downstream forks inherit the file via template sync unless `.gitattributes` marks it `merge=ours`) and whether the config matches the repo's standard (e.g. PR limits, release-age cooldown). Gate it as MEDIUM with merge + repair (expand to the standard), merge as-is, and skip as options.
