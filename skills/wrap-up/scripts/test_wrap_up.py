@@ -18,7 +18,7 @@ def facts(**kw):
         "base": "origin/main", "mb": "m" * 40, "head0": "h" * 40, "from": "m" * 40, "mode": "full",
         "tracked": ["a.py"],
         "changed": ["a.py"], "changed_row2": ["a.py"], "added": 10, "added_row2": 10, "nondoc_added": 10,
-        "file_lines": {"a.py": 10}, "test_changed": [], "doc_changed": [], "ui_changed": [],
+        "file_lines": {"a.py": 10}, "lines": {"a.py": 10}, "test_changed": [], "doc_changed": [], "ui_changed": [],
         "manifests_changed": [], "repo_has_tests": True, "repo_has_ui": False, "others": 0,
         "bot_branches": 0,
         "scope": None, "installed": list(ALL), "correct_age": 0, "correct_commits": 0,
@@ -193,9 +193,21 @@ class BuildTasks(unittest.TestCase):
         self.assertIn("/repo/.git/wrap-up/run/A.json", t["prompt"])
         self.assertEqual(t["rows"], [2, 3, 4])
 
-    def test_docs_audit_may_report_unchanged_docs_unless_lean(self):
-        self.assertIn("unchanged doc files", self.tasks("6")[0]["prompt"])
-        self.assertNotIn("unchanged doc files", self.tasks("6 lean")[0]["prompt"])
+    def test_docs_audit_default_gets_own_task_with_every_doc(self):
+        kw = {"changed": ["a.py", "data.json"],
+              "lines": {"a.py": 10, "data.json": 9, "docs/old.md": 50, "CHANGELOG.md": 900, "vendor/x.md": 5}}
+        t = {x["id"]: x for x in self.tasks("6", **kw)}
+        self.assertEqual({k: x["rows"] for k, x in t.items()}, {"A": [2], "D1": [6], "D2": [6]})
+        self.assertEqual((t["D1"]["files"], t["D2"]["files"]), (["docs/old.md"], ["a.py"]))
+        self.assertEqual([(x["id"], x["rows"]) for x in self.tasks("6 lean", **kw)], [("A", [2, 6])])
+
+    def test_docs_shards_split_large_doc_sets(self):
+        lines = {f"docs/{i}.md": 10 for i in range(51)}
+        shards = w.docs_shards(facts(changed=[], lines=lines))
+        self.assertGreater(len(shards), 1)
+        for s in shards:
+            self.assertLessEqual(len(s), w.MAX_FILES_DOCS)
+        self.assertEqual(sorted(p for s in shards for p in s), sorted(lines))
 
     def test_strongest_tier_wins(self):
         self.assertEqual(self.tasks("3@strong 4")[0]["tier"], "strong")
@@ -263,6 +275,10 @@ class Merge(unittest.TestCase):
         r = merge([4], {4: [fd(file="other.py"), fd(file="a.py", line=1)]}, m4="full")
         self.assertEqual([x.get("needs_decision") for x in r[4]["findings"]], [True, None])
 
+    def test_full_docs_audit_outside_diff_needs_no_decision(self):
+        r = merge([6], {6: [fd(file="other.md", tag="stale"), fd(file="old.md", line=None, tag="dead-doc")]}, m6="full")
+        self.assertEqual([x.get("needs_decision") for x in r[6]["findings"]], [None, True])
+
     def test_numbering(self):
         r = merge([2], {2: [fd(line=1), fd(line=50)]})
         self.assertEqual([x["id"] for x in r[2]["findings"]], ["2.1", "2.2"])
@@ -287,7 +303,7 @@ class DocNotes(unittest.TestCase):
         notes = w.doc_notes(facts(docs_old=50_000, docs_now=61_000))
         self.assertEqual(len(notes), 1)
         self.assertIn("22%", notes[0])
-        self.assertIn("6@full", notes[0])
+        self.assertIn("go 6", notes[0])
 
     def test_no_growth_note_at_or_below_thresholds(self):
         for old, now in ((50_000, 60_000), (5_000, 9_000), (0, 90_000)):
@@ -298,6 +314,21 @@ class DocNotes(unittest.TestCase):
         notes = w.doc_notes(facts(agents_big={"AGENTS.md": 19_041}))
         self.assertEqual(len(notes), 1)
         self.assertIn("19.0 KB", notes[0])
+
+    def test_line_counts_skips_binary_symlink_and_empty(self):
+        with tempfile.TemporaryDirectory() as top:
+            root = Path(top)
+            (root / "a b.md").write_text("a\nb")
+            (root / "bin").write_bytes(b"a\0b\n")
+            (root / "link.md").symlink_to("a b.md")
+            (root / "empty.md").touch()
+            for args in (
+                ["init", "-q"], ["add", "."],
+                ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                 "-c", "core.hooksPath=/dev/null", "commit", "-qm", "c"],
+            ):
+                subprocess.run(["git", *args], cwd=top, check=True)
+            self.assertEqual(w.line_counts(top, "HEAD"), {"a b.md": 2})
 
     def test_doc_facts_compares_with_90_days_ago(self):
         with tempfile.TemporaryDirectory() as top:

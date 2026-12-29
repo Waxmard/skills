@@ -29,6 +29,7 @@ TEST_RE = re.compile(
 )
 DOC_RE = re.compile(r"\.(md|mdx|rst|adoc)$")
 CHANGELOG_RE = re.compile(r"(^|/)CHANGELOG[^/]*$", re.I)
+DATA_RE = re.compile(r"\.(json|jsonl|csv|tsv|svg)$")
 UI_RE = re.compile(r"\.(tsx|jsx|vue|svelte|css|scss|html)$|(?<!Test)(?<!Tests)(?<!Package)\.swift$")
 SOURCE_RE = re.compile(
     r"\.(py|js|mjs|cjs|ts|mts|cts|tsx|jsx|vue|svelte|css|scss|html|go|rs|rb|java|kt|swift|c|h|cc|cpp|cs|php|lua"
@@ -68,6 +69,7 @@ COMMIT_SUBJECT = {
     6: "docs: trim redundant comments and docs",
 }
 MAX_FILES_ONE_TASK, MAX_LINES_ONE_TASK, MAX_FILES_SHARD, MAX_LINES_SHARD = 30, 1500, 15, 1500
+MAX_FILES_DOCS, MAX_LINES_DOCS = 50, 5000
 DOC_WINDOW, DOC_GROWTH, DOC_GROWTH_MIN, AGENTS_MAX = "90 days ago", 1.2, 10_000, 10_000
 
 
@@ -286,9 +288,13 @@ def parse_reply(reply: str, vs: list[dict], facts: dict) -> dict:
     return {"rows": rows, "notes": notes}
 
 
-def shard_files(files: list[str], lines: dict[str, int]) -> list[list[str]]:
+def shard_files(
+    files: list[str], lines: dict[str, int],
+    one: tuple[int, int] = (MAX_FILES_ONE_TASK, MAX_LINES_ONE_TASK),
+    shard: tuple[int, int] = (MAX_FILES_SHARD, MAX_LINES_SHARD),
+) -> list[list[str]]:
     total = sum(lines.get(f, 0) for f in files)
-    if len(files) <= MAX_FILES_ONE_TASK and total <= MAX_LINES_ONE_TASK:
+    if len(files) <= one[0] and total <= one[1]:
         return [files]
     ordered = sorted(files, key=lambda f: (f.split("/")[0] if "/" in f else ".", f))
     shards: list[list[str]] = []
@@ -296,7 +302,7 @@ def shard_files(files: list[str], lines: dict[str, int]) -> list[list[str]]:
     cl = 0
     for f in ordered:
         n = lines.get(f, 0)
-        if cur and (len(cur) + 1 > MAX_FILES_SHARD or cl + n > MAX_LINES_SHARD):
+        if cur and (len(cur) + 1 > shard[0] or cl + n > shard[1]):
             shards.append(cur)
             cur, cl = [], 0
         cur.append(f)
@@ -324,7 +330,7 @@ Severity mapping:
 - interface-review: HIGH -> critical, MEDIUM -> important, LOW and Pre-existing -> suggestion.
 - test-audit, docs-audit, ponytail-review, ponytail-audit: every finding -> important; an item the skill calls optional or taste -> nit.
 
-Set `needs_decision` true when the finding has two valid fixes of different shape, changes behavior or user-facing copy, deletes pre-existing tests, deletes or merges away a whole file, or you are unsure it is real.
+Set `needs_decision` true when the finding has two valid fixes of different shape, changes behavior or user-facing copy, deletes pre-existing tests, deletes or merges away a whole file, or you are unsure it is real. For docs-audit, cutting or rewording a passage or comment needs no decision, even in user docs or in a file the branch did not change: set it true only for `excuse`, `dead-doc`, or a finding you are unsure is real.
 
 For docs-audit `dead-doc` findings, set `line` to null and list moved facts and inbound links in `fix`.
 
@@ -356,6 +362,16 @@ def full_files(n: int, tracked: list[str]) -> list[str]:
     if n == 6:
         return [p for p in files if DOC_RE.search(p)]
     return [p for p in files if SOURCE_RE.search(p) and not TEST_RE.search(p)]
+
+
+def docs_shards(f: dict) -> list[list[str]]:
+    """Files each default-mode docs reviewer must read: every doc, then changed source."""
+    changed = set(f["changed"])
+    live = [p for p in f["lines"] if not EXCLUDE_RE.search(p)]
+    docs = [p for p in live if DOC_RE.search(p) and (p in changed or not CHANGELOG_RE.search(p))]
+    src = [p for p in live if p in changed and not DOC_RE.search(p) and not DATA_RE.search(p)]
+    limit = (MAX_FILES_DOCS, MAX_LINES_DOCS)
+    return [s for group in (docs, src) if group for s in shard_files(group, f["lines"], limit, limit)]
 
 
 def build_prompt(tid: str, rows: list[int], picked: dict, f: dict, files: list[str], kind: str) -> str:
@@ -391,12 +407,17 @@ def build_prompt(tid: str, rows: list[int], picked: dict, f: dict, files: list[s
                 line = f"- Row 4: `test-audit` (mode: {m})"
             else:
                 line = f"- Row 6: `docs-audit` (mode: {m})"
-                if m != "lean" and files:
-                    line += (
-                        ". Exception to the file list above: also report unchanged doc files that a "
-                        "change in this diff makes stale or dead."
-                    )
             parts.append(line)
+    elif kind == "docs":
+        parts.append(
+            f"Load `docs-audit` (mode: default), range `{mb}...{head0}`. Apply every tag to the files "
+            "assigned to this task, whether or not the branch changed them. Read each one in full, not only "
+            "its diff. Other reviewers may hold the remaining docs: search them to confirm `doc-dup`, "
+            "`dead-doc` and `stale`, but report only on your assigned files. List the paths the branch "
+            f"deleted or renamed with `git diff --name-status --diff-filter=DR {mb}...{head0}`, search your "
+            "assigned files for them and for each CLI flag, config key or exported name the branch changed, "
+            "and report what is now stale."
+        )
     elif kind == "ui":
         parts.append(
             f"Load `interface-review` (mode: `{picked[5]['mode']}`), target `{mb}...{head0}`. "
@@ -417,7 +438,9 @@ def build_prompt(tid: str, rows: list[int], picked: dict, f: dict, files: list[s
 def build_tasks(picked: dict, f: dict) -> list[dict]:
     """picked: {row: {mode, tier, skill}} -> list of {id, rows, tier, files, prompt}."""
     tasks: list[dict] = []
-    diff_rows = [n for n in (2, 3, 4, 6) if n in picked and picked[n]["mode"] != "full"]
+    diff_rows = [n for n in (2, 3, 4) if n in picked and picked[n]["mode"] != "full"]
+    if 6 in picked and picked[6]["mode"] == "lean":
+        diff_rows.append(6)
     if diff_rows:
         tier = "strong" if any(picked[n]["tier"] == "strong" for n in diff_rows) else "fast"
         files = [p for p in f["changed"] if not EXCLUDE_RE.search(p)]
@@ -429,6 +452,12 @@ def build_tasks(picked: dict, f: dict) -> list[dict]:
     if 5 in picked and picked[5]["mode"] != "full":
         tasks.append({"id": "I", "rows": [5], "tier": picked[5]["tier"], "files": f["ui_changed"],
                       "prompt": build_prompt("I", [5], picked, f, f["ui_changed"], "ui")})
+    if 6 in picked and picked[6]["mode"] == "default":
+        shards = docs_shards(f)
+        for i, shard in enumerate(shards, 1):
+            tid = "D" if len(shards) == 1 else f"D{i}"
+            tasks.append({"id": tid, "rows": [6], "tier": picked[6]["tier"], "files": shard,
+                          "prompt": build_prompt(tid, [6], picked, f, shard, "docs")})
     for n in (2, 3, 4, 5, 6):
         if n in picked and picked[n]["mode"] == "full":
             tid = f"F{n}"
@@ -507,7 +536,7 @@ def merge_findings(plan: dict, reports: dict[str, dict]) -> dict[int, dict]:
             if not keep:
                 r["excluded"] += 1
                 continue
-            if full and fd.get("file") not in changed:
+            if full and fd["skill"] != "docs-audit" and fd.get("file") not in changed:
                 fd["needs_decision"] = True
             if fd["skill"] == "docs-audit" and fd.get("tag") in ("excuse", "dead-doc"):
                 fd["needs_decision"] = True
@@ -577,6 +606,20 @@ def doc_sizes(top: str, rev: str) -> dict[str, int]:
     return out
 
 
+def line_counts(top: str, rev: str) -> dict[str, int]:
+    """Lines per non-empty text file at rev."""
+    p = subprocess.run(
+        ["git", "grep", "--no-color", "-I", "-c", "-z", "", rev], cwd=top, capture_output=True, text=True
+    )
+    if p.returncode > 1:
+        raise subprocess.CalledProcessError(p.returncode, p.args, p.stdout, p.stderr)
+    out = {}
+    for rec in p.stdout.splitlines():
+        name, count = rec.rsplit("\0", 1)
+        out[name.split(":", 1)[1]] = int(count)
+    return out
+
+
 def doc_facts(top: str, head0: str) -> dict:
     now = doc_sizes(top, head0)
     old = git("rev-list", "-1", f"--before={DOC_WINDOW}", head0, cwd=top)
@@ -595,10 +638,10 @@ def doc_notes(f: dict) -> list[str]:
     if old and now > old * DOC_GROWTH and now - old >= DOC_GROWTH_MIN:
         out.append(
             f"docs grew {now / old - 1:.0%} in 90 days ({old / 1000:.0f} KB to {now / 1000:.0f} KB): "
-            "consider a full docs audit (`go 6@full`)"
+            "include the docs audit (`go 6`)"
         )
     out += [
-        f"`{p}` is {s / 1000:.1f} KB and agents load it into context: consider trimming it (`go 6@full`)"
+        f"`{p}` is {s / 1000:.1f} KB and agents load it into context: include the docs audit (`go 6`)"
         for p, s in sorted(f.get("agents_big", {}).items())
     ]
     return out
@@ -720,7 +763,7 @@ def collect_facts(top: str, missing: list[str]) -> dict:
         "base": base, "mb": mb, "head0": head0, "from": frm, "mode": mode, "last": last,
         "tracked": tracked,
         "changed": changed, "changed_row2": changed_row2, "added": added, "added_row2": added_row2,
-        "nondoc_added": nondoc_added, "file_lines": file_lines,
+        "nondoc_added": nondoc_added, "file_lines": file_lines, "lines": line_counts(top, head0),
         "test_changed": [p for p in changed if TEST_RE.search(p)],
         "doc_changed": [p for p in changed if DOC_RE.search(p)],
         "deleted": git_z("diff", "--name-only", "--diff-filter=D", f"{mb}...{head0}", cwd=top),
@@ -756,8 +799,9 @@ def render_report(f: dict) -> str:
         "- Legend: `fast`/`strong` = runs as a subagent on that model class (Harness notes). `inline` = runs "
         "in this session because it prompts you; the tier is the recommended strength for this session.",
         f"- Parallelism: Row 1 runs first, inline, and stops at Gate A if it changed files. Then one parallel "
-        f"wave, pinned to `{short(f['head0'])}`: rows 2, 3, 4 and 6 share one diff pass (sharded by directory "
-        "on large diffs), and rows 5 and any full-mode row run as their own reviewers. Gate F walks findings "
+        f"wave, pinned to `{short(f['head0'])}`: rows 2, 3 and 4 share one diff pass (sharded by directory "
+        "on large diffs), row 6 gets its own reviewers that read every doc file and each changed file in full "
+        "(in `lean` it joins the diff pass), and row 5 and any full-mode row run as their own reviewers. Gate F walks findings "
         "one row at a time, with a commit gate after each row that changes files. Rows 7 and 8 run last, inline, in that order.",
         "- Always: Pre-flight is cheap. To run the picks on a stronger model, start a new session there and "
         "invoke wrap-up with `run <your reply>`.",
@@ -823,7 +867,7 @@ def cmd_plan(a: argparse.Namespace) -> int:
         return 2
     picked = res["rows"]
     tasks = build_tasks(picked, f)
-    full_docs = 6 in picked and picked[6]["mode"] == "full"
+    docs_read = 6 in picked and picked[6]["mode"] != "lean"
     run = Path(f["run"])
     for old in run.glob("*.json"):
         if old.name != "preflight.json":
@@ -838,7 +882,7 @@ def cmd_plan(a: argparse.Namespace) -> int:
     (run / "plan.json").write_text(json.dumps(plan, indent=1))
     print(json.dumps({
         "picked": [{"row": n, "skill": v["skill"], "mode": v["mode"], "tier": v["tier"]} for n, v in picked.items()],
-        "notes": [*res["notes"], *([] if full_docs else doc_notes(f))],
+        "notes": [*res["notes"], *([] if docs_read else doc_notes(f))],
         "inline_before": [1] if 1 in picked else [],
         "tasks": [{"id": t["id"], "rows": t["rows"], "tier": t["tier"], "files_count": len(t["files"])} for t in tasks],
         "inline_after": [n for n in (7, 8) if n in picked],

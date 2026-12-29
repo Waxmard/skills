@@ -76,7 +76,7 @@ rows that report nothing to do. Print the completion block (Close) once every it
 completion summary` is done or blocked on a user action; list blocked rows under a `Blocked:`
 line naming the gate that stopped them.
 
-Modes: `lean` (minimal), `default` (branch), `full` (whole repo); `go full` forces rows 1–4, 6 and 8.
+Modes: `lean` (minimal), `default` (branch; row 6 also reads every doc file in the repo), `full` (whole repo); `go full` forces rows 1–4, 6 and 8.
 
 ## 3. Run
 
@@ -190,7 +190,7 @@ decisions at once.
 
 **Plan-mode handoff (large accepted effort):**
 - **When to check:** After the phase's accepted items and user decisions are finalized (Gate F after step 2.2; `tooling-sync` after its Decide step) and **before** making any working-tree edits for that phase.
-- **Trigger bar:** Trigger only when the accepted work is a substantial dev effort: roughly 5 or more non-trivial changes across multiple files (excluding mechanical one-liners such as unused imports, typos, or isolated single-line fixes), OR any architectural/cross-cutting refactor, interface/contract redesign, or new subsystem/test suite that warrants planning first. Do not trigger on small, routine, or purely mechanical fix batches.
+- **Trigger bar:** Trigger only when the accepted work is a substantial dev effort: roughly 5 or more non-trivial changes across multiple files (excluding mechanical one-liners such as unused imports, typos, or isolated single-line fixes, and `docs-audit` passage or comment cuts, however many), OR any architectural/cross-cutting refactor, interface/contract redesign, or new subsystem/test suite that warrants planning first. Do not trigger on small, routine, or purely mechanical fix batches.
 - **Pause procedure (plain-text stop, no modal question tool):**
   1. Make no working-tree edits for the current phase. (For `tooling-sync`, also do not write `.git/tooling-sync.json` and do not spawn the review wave.)
   2. Clear open progress items per `progress list` (Harness notes) so the turn ends cleanly.

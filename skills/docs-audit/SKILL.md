@@ -36,7 +36,7 @@ Missing `git`: stop.
 5. Read the root `AGENTS.md` (or `CLAUDE.md` / `GEMINI.md` when there is no `AGENTS.md`) for a comment or docs convention. A project convention overrides every tag below.
 6. Set the scope:
    - **`lean`**: only comment lines and doc lines added in the range (`+` lines of `git diff <range>`). Flag only clear bloat; never flag untouched lines. `dead-doc` applies only to doc files the range adds.
-   - **Default**: every file changed in the range, read in full, plus repo doc files that mention a changed file's path or a changed CLI flag, config key, or exported name (find them with `git grep -l -F <name> -- '*.md' '*.mdx' '*.rst' '*.adoc'`). Check those extra doc files only for `doc-dup`, `stale`, `restates-behavior`, and `dead-doc`. If invoked standalone on a clean branch with no commits ahead of base and no dirty files, switch to `full` and say so in the report header.
+   - **Default**: every file changed in the range, read in full, plus every other tracked doc file except an unchanged `CHANGELOG`. Apply every tag to all of them, whether or not the branch changed the file. Then search the docs for each path the range deleted or renamed and each CLI flag, config key, or exported name it changed (`git grep -n -F <name> -- '*.md' '*.mdx' '*.rst' '*.adoc'`), and flag what is now `stale`. If invoked standalone on a clean branch with no commits ahead of base and no dirty files, switch to `full` and say so in the report header.
    - **`full`**: every tracked doc file, plus the comment lines of every tracked source file. Don't read whole source files: list comment lines with the next line of code, and open the enclosing block only to confirm a finding:
      ```bash
      git grep -n -A1 -E '^[[:space:]]*(#|//|/\*|\*|--|"""|'"'''"')' -- . ':!*.md' ':!*.mdx' ':!*.rst' ':!*.adoc'
@@ -87,15 +87,16 @@ Never flag:
 - Docs whose subject is the change or the process: migration and upgrade guides, postmortems, and handoff notes. `narration` doesn't apply to them.
 - Doc text the code can't show: prohibitions and invariants (`never …`), conventions for work not yet written, scope and non-goals, source and licensing policy, the reason for a decision, and steps a person performs (install, release, secrets, console, recovery). `restates-behavior` doesn't apply to it.
 - Docs for readers who never see the source: a shipped package's usage and API reference, `--help` text, and end-user guides. `restates-behavior` doesn't apply to them.
+- Markdown that is data or a copy: test fixtures, templates, prompt files a program loads, and files installed from another repo (for example, skills listed in `skills-lock.json`). Fix those at their source.
 - Agent-instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `SKILL.md`) are docs: audit them, but never delete a rule an agent needs; only cut repetition and padding.
 
 `dead-doc` never applies to `README`, `CHANGELOG`, `CONTRIBUTING`, `LICENSE`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `SKILL.md`, ADRs, release notes, postmortems, or issue and PR templates. Move any decision, prohibition, or open work item that exists only in a dead doc before deleting it: decisions and rules go to the doc that owns the topic, and open work goes in the report as a ticket to file.
 
 ## 4. Execution
 
-`lean` and default always run inline, with no subagents.
+`lean` always runs inline, with no subagents.
 
-`full` with more than 30 files in scope: group the files by top-level directory (at most 15 files per group) and spawn one read-only subagent per group (Harness notes), each applying every tag to its files only, except `doc-dup` and the "another doc covers it" ground of `dead-doc`. Then run those two across all doc files yourself and merge the reports, dropping duplicates.
+Default or `full` with more than 30 files in scope: group the files by top-level directory (at most 15 files per group) and spawn one read-only subagent per group (Harness notes), each applying every tag to its files only, except `doc-dup` and the "another doc covers it" ground of `dead-doc`. Then run those two across all doc files yourself and merge the reports, dropping duplicates.
 
 ## Harness notes
 
