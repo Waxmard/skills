@@ -32,6 +32,7 @@ The goal is text the user can send on the first try. Every rule here comes from 
 5. Spell out an acronym the first time on each page, unless every reader knows it (API, URL).
 6. Use one term per concept. Alternating synonyms reads as a new thing.
 7. Don't use `simply`, `just`, `easy`, `obviously`, `of course`, `please`, `e.g.`, `i.e.`, or `etc.` (finish the list, or write "and so on").
+   - Use American English spelling ("behavior", "color", "canceled"). Keep quotes, names, and code identifiers as written.
 
 **Short**
 8. One idea per sentence, about 20 words or fewer. One topic per paragraph or bullet.
