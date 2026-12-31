@@ -95,16 +95,8 @@ def _kind(author: str, me: str) -> str:
     return "me" if author == me else "bot" if BOT_RE.search(author) else "human"
 
 
-def _flatten(data: Any) -> list[dict]:
-    if not isinstance(data, list):
-        return []
-    out: list[dict] = []
-    for item in data:
-        if isinstance(item, list):
-            out.extend(item)
-        elif isinstance(item, dict):
-            out.append(item)
-    return out
+def _flatten(pages: list[list[dict]]) -> list[dict]:
+    return [item for page in pages for item in page]
 
 
 def load_context(pr: str | None, branch: str | None) -> dict:
@@ -406,8 +398,6 @@ def cmd_post(a: argparse.Namespace) -> int:
     num = ctx["number"]
     lm: dict = {}
     if any(i.get("kind") == "inline" for i in items):
-        if not (have_commit(ctx["base_sha"]) and have_commit(ctx["head_sha"])):
-            git_ok("fetch", "-q", "origin", f"pull/{num}/head", ctx["base_ref"])
         for sha in (ctx["base_sha"], ctx["head_sha"]):
             if not have_commit(sha):
                 print(f"cannot build line map: {sha} not available locally", file=sys.stderr)

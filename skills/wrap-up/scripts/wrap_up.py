@@ -714,8 +714,8 @@ def collect_facts(top: str, missing: list[str]) -> dict:
     if uncommitted:
         notes.append(f"{uncommitted} uncommitted files: reviews below cover committed work only")
 
-    me = git("config", "user.email", cwd=top) if git_ok("config", "user.email", cwd=top) else ""
-    name = git("config", "user.name", cwd=top) if git_ok("config", "user.name", cwd=top) else ""
+    me = git("config", "--default", "", "--get", "user.email", cwd=top)
+    name = git("config", "--default", "", "--get", "user.name", cwd=top)
     others = 0
     if me:
         emails = set(git("log", "--format=%ae", "-n", "200", base, cwd=top).split())
@@ -779,7 +779,7 @@ def collect_facts(top: str, missing: list[str]) -> dict:
         "manifests_changed": [p for p in changed if p.rsplit("/", 1)[-1] in MANIFESTS or REQ_RE.search(p.rsplit("/", 1)[-1])],
         "repo_has_tests": any(TEST_RE.search(p) for p in tracked),
         "repo_has_ui": any(UI_RE.search(p) for p in tracked),
-        "baseline": status, "uncommitted": uncommitted, "others": others,
+        "baseline": status, "others": others,
         "bot_branches": bot_branches,
         "scope": scope, "installed": inst, "notes": notes,
         "correct_age": correct_age, "correct_commits": correct_commits,
@@ -882,10 +882,8 @@ def cmd_plan(a: argparse.Namespace) -> int:
             old.unlink()
     for t in tasks:
         (run / f"{t['id']}-files.txt").write_text("".join(f"{p}\n" for p in t["files"]))
-    plan = {
-        k: f[k] for k in ("head0", "mb", "from", "mode", "base", "branch", "baseline", "changed", "run", "toplevel")
-    }
-    plan["picked"] = {str(n): {**v, "row": n} for n, v in picked.items()}
+    plan = {k: f[k] for k in ("head0", "branch", "baseline", "changed", "run")}
+    plan["picked"] = picked
     plan["tasks"] = tasks
     (run / "plan.json").write_text(json.dumps(plan, indent=1))
     print(json.dumps({
@@ -980,16 +978,12 @@ def cmd_memo(a: argparse.Namespace) -> int:
     if "2" not in plan["picked"]:
         print("row 2 not picked; memo unchanged")
         return 0
+    reports, _ = read_reports(plan)
     for t in plan["tasks"]:
         if 2 not in t["rows"]:
             continue
-        try:
-            d = json.loads((Path(plan["run"]) / f"{t['id']}.json").read_text())
-            rep = next(r for r in d["reports"] if r.get("row") == 2)
-            ok = report_gap(t, rep) is None
-        except (OSError, ValueError, KeyError, StopIteration, TypeError, AttributeError):
-            ok = False
-        if not ok:
+        rep = next((r for r in reports.get(t["id"], {}).get("reports", []) if r.get("row") == 2), None)
+        if rep is None or report_gap(t, rep):
             print(f"row 2 incomplete in {t['id']}; memo not written")
             return 1
     memo = Path(plan["run"]).parent / plan["branch"]

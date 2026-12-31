@@ -6,7 +6,7 @@
 
 Creates the issue, adds it to the project, and sets its Weight field.
 Prints one JSON line: {"url": ..., "item_id": ..., "weight": ...}.
-Exits 3 when a `gh` call fails, naming the steps already done.
+Exits 3 when a `gh` call fails, naming the steps already done and any issue already created.
 
 Stdlib only.
 """
@@ -17,7 +17,6 @@ import argparse
 import json
 import subprocess
 import sys
-from typing import Any
 
 WEIGHTS = ("0", "1", "2", "3", "5", "8")
 
@@ -26,56 +25,45 @@ def gh(*args: str) -> str:
     return subprocess.run(["gh", *args], capture_output=True, text=True, check=True).stdout
 
 
-def gh_json(*args: str) -> Any:
-    return json.loads(gh(*args))
-
-
-def plan(a: argparse.Namespace, url: str, item_id: str, project_id: str, field_id: str) -> list[tuple[str, list[str]]]:
+def cmd_create(a: argparse.Namespace) -> int:
     n, owner = a.project_number, a.project_owner
     labels = [x for label in a.label for x in ("-l", label)]
-    return [
-        ("create issue", ["issue", "create", "-R", a.repo, "-t", a.title, *labels, "--body-file", a.body_file]),
-        ("add to project", ["project", "item-add", n, "--owner", owner, "--url", url, "--format", "json"]),
-        ("read project id", ["project", "view", n, "--owner", owner, "--format", "json"]),
-        ("read Weight field", ["project", "field-list", n, "--owner", owner, "--format", "json"]),
-        (
-            "set weight",
-            ["project", "item-edit", "--id", item_id, "--project-id", project_id, "--field-id", field_id, "--number", a.weight],
-        ),
-    ]
-
-
-def cmd_create(a: argparse.Namespace) -> int:
-    if a.dry_run:
-        for _, args in plan(a, "<issue-url>", "<item-id>", "<project-id>", "<weight-field-id>"):
-            print("gh " + " ".join(args))
-        return 0
     done: list[str] = []
-    url = item_id = project_id = field_id = ""
-    step = ""
-    try:
-        for i in range(5):
-            step, args = plan(a, url, item_id, project_id, field_id)[i]
-            if i == 0:
-                url = gh(*args).strip()
-            elif i == 1:
-                item_id = gh_json(*args)["id"]
-            elif i == 2:
-                project_id = gh_json(*args)["id"]
-            elif i == 3:
-                field_id = next(f["id"] for f in gh_json(*args)["fields"] if f["name"] == "Weight")
-            else:
-                gh(*args)
+    step = url = ""
+
+    def run(name: str, *args: str, dry: str = "") -> str:
+        nonlocal step
+        if step:
             done.append(step)
-    except subprocess.CalledProcessError as e:
-        print(f"{step} failed: {(e.stderr or '').strip()}", file=sys.stderr)
+        step = name
+        if a.dry_run:
+            print("gh " + " ".join(args))
+            return dry
+        return gh(*args)
+
+    try:
+        url = run("create issue", "issue", "create", "-R", a.repo, "-t", a.title, *labels,
+                  "--body-file", a.body_file, dry="<issue-url>").strip()
+        item = run("add to project", "project", "item-add", n, "--owner", owner, "--url", url,
+                   "--format", "json", dry='{"id": "<item-id>"}')
+        item_id = json.loads(item)["id"]
+        project = run("read project id", "project", "view", n, "--owner", owner,
+                      "--format", "json", dry='{"id": "<project-id>"}')
+        project_id = json.loads(project)["id"]
+        fields = run("read Weight field", "project", "field-list", n, "--owner", owner,
+                     "--format", "json", dry='{"fields": [{"name": "Weight", "id": "<weight-field-id>"}]}')
+        field_id = next(f["id"] for f in json.loads(fields)["fields"] if f["name"] == "Weight")
+        run("set weight", "project", "item-edit", "--id", item_id, "--project-id", project_id,
+            "--field-id", field_id, "--number", a.weight)
+    except (subprocess.CalledProcessError, ValueError, KeyError, StopIteration) as e:
+        why = (e.stderr or "").strip() if isinstance(e, subprocess.CalledProcessError) else f"unexpected gh output: {e!r}"
+        print(f"{step} failed: {why}", file=sys.stderr)
         print(f"done before failure: {', '.join(done) or 'nothing'}", file=sys.stderr)
+        if url:
+            print(f"issue already created: {url}", file=sys.stderr)
         return 3
-    except (KeyError, StopIteration) as e:
-        print(f"{step} failed: missing {e} in gh output", file=sys.stderr)
-        print(f"done before failure: {', '.join(done) or 'nothing'}", file=sys.stderr)
-        return 3
-    print(json.dumps({"url": url, "item_id": item_id, "weight": int(a.weight)}))
+    if not a.dry_run:
+        print(json.dumps({"url": url, "item_id": item_id, "weight": int(a.weight)}))
     return 0
 
 

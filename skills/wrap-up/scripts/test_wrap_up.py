@@ -215,7 +215,7 @@ class BuildTasks(unittest.TestCase):
 
 def plan(picked, **modes):
     return {
-        "picked": {str(n): {"skill": w.ROW_SKILL[n], "tier": "fast", "mode": modes.get(f"m{n}", "default"), "row": n}
+        "picked": {str(n): {"skill": w.ROW_SKILL[n], "tier": "fast", "mode": modes.get(f"m{n}", "default")}
                    for n in picked},
         "tasks": [{"id": "A", "rows": list(picked), "files": ["a.py"]}],
         "changed": ["a.py"],
