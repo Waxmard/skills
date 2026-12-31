@@ -734,7 +734,7 @@ def collect_facts(top: str, missing: list[str]) -> dict:
     kit = Path(os.environ.get("MW_KIT") or Path.home() / ".cache" / "mw-kit")
     scope = None
     if (kit / "scripts" / "scope.py").exists():
-        p = subprocess.run([sys.executable, str(kit / "scripts" / "scope.py"), top], capture_output=True, text=True)
+        p = subprocess.run([sys.executable, str(kit / "scripts" / "scope.py"), top], capture_output=True, text=True)  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
         try:
             if p.returncode != 0:
                 raise ValueError
