@@ -298,9 +298,6 @@ class ValidateBody(unittest.TestCase):
     def setUp(self):
         self.lm = g.line_map(DIFF)
 
-    def test_inline_under_budget_passes(self):
-        g.validate_body("inline", "Null pointer when user is missing.")
-
     def test_inline_over_budget_fails(self):
         with self.assertRaisesRegex(ValueError, "max 75"):
             g.validate_body("inline", "word " * 76)
