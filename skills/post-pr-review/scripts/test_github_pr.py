@@ -201,6 +201,14 @@ class Anchors(unittest.TestCase):
         self.assertIsNone(g.anchor(self.lm, "a.py", 3, start_line=4))
         self.assertIsNone(g.anchor(self.lm, "a.py", 3, start_line=99))
 
+    def test_multiline_range_must_stay_in_one_hunk(self):
+        lm = g.line_map("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n@@ -20 +20 @@\n-c\n+d\n")
+        self.assertIsNone(g.anchor(lm, "x", 20, start_line=1))
+
+    def test_path_with_space(self):
+        lm = g.line_map("--- a/a b.txt\t\n+++ b/a b.txt\t\n@@ -1 +1 @@\n-a\n+b\n")
+        self.assertIsNotNone(g.anchor(lm, "a b.txt", 1))
+
     def test_outside_diff(self):
         self.assertIsNone(g.anchor(self.lm, "a.py", 99))
         self.assertIsNone(g.anchor(self.lm, "a.py", 99, side="old"))

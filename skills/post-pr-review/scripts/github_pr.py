@@ -272,9 +272,9 @@ def line_map(diff_text: str) -> dict:
         if raw.startswith("diff --git "):
             old = new = cur = None
         elif raw.startswith("--- "):
-            old = None if raw[4:] == "/dev/null" else raw[6:]
+            old = None if raw[4:] == "/dev/null" else raw[6:].rstrip("\t")
         elif raw.startswith("+++ "):
-            new = None if raw[4:] == "/dev/null" else raw[6:]
+            new = None if raw[4:] == "/dev/null" else raw[6:].rstrip("\t")
             key = new or old
             cur = files.setdefault(key, {"old_path": old or new, "added": set(), "context": {}, "deleted": set()})
         elif cur is not None and (h := HUNK_RE.match(raw)):
@@ -297,7 +297,7 @@ def anchor(lm: dict, path: str, line: int, side: str = "new", start_line: int | 
     label = "LEFT" if side == "old" else "RIGHT"
     out: dict[str, Any] = {"path": key, "line": line, "side": label}
     if start_line is not None:
-        if start_line >= line or start_line not in valid:
+        if start_line >= line or not valid.issuperset(range(start_line, line)):
             return None
         out["start_line"] = start_line
         out["start_side"] = label
@@ -412,7 +412,10 @@ def cmd_post(a: argparse.Namespace) -> int:
             if not have_commit(sha):
                 print(f"cannot build line map: {sha} not available locally", file=sys.stderr)
                 return 1
-        lm = line_map(git("diff", "--no-color", "--no-ext-diff", "-M", "--unified=3", ctx["base_sha"], ctx["head_sha"]))
+        lm = line_map(git(
+            "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/",
+            "-M", "--unified=3", ctx["base_sha"], ctx["head_sha"],
+        ))
     reqs, errors = [], []
     for i, item in enumerate(items, 1):
         try:

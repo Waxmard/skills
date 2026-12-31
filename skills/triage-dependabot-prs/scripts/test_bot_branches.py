@@ -30,6 +30,8 @@ class Bump(unittest.TestCase):
         d = "+++ b/package.json\n+    \"new\": \"1.0.0\",\n-    \"gone\": \"1.0.0\",\n"
         self.assertEqual([c["bump"] for c in r.dep_changes(d)], ["added", "removed"])
         self.assertEqual(r.bump("latest", "next"), "unknown")
+        self.assertEqual(r.bump("11bd71901bbe5b1630ceea73d27597364c9af683", "11d5960a326750d5838078e36cf38b85af677262"),
+                         "unknown")
 
 
 class Redundancy(unittest.TestCase):
@@ -38,6 +40,11 @@ class Redundancy(unittest.TestCase):
     def test_already_in_head(self):
         head = {"package.json": '"eslint": "^10.0.0"\n'}
         self.assertEqual(r.redundancy(self.CH, head), "payload already in HEAD")
+
+    def test_similar_name_or_version_is_not_in_head(self):
+        for head in ('"eslint": "^9.0.0"\n"eslint-config": "^10.0.0"\n', '"eslint": "^10.0.01"\n'):
+            with self.subTest(head=head):
+                self.assertIsNone(r.redundancy(self.CH, {"package.json": head}))
 
     def test_dep_gone(self):
         self.assertEqual(r.redundancy(self.CH, {"package.json": '"other": "1"\n'}),

@@ -258,9 +258,13 @@ class Merge(unittest.TestCase):
         self.assertEqual([x["rule"] for x in r[2]["findings"]], ["AGENTS.md"])
 
     def test_cross_row_dedupe_within_three_lines(self):
-        r = merge([2, 3], {2: [fd(line=10)], 3: [fd(line=12)]})
-        self.assertEqual(len(r[2]["findings"]), 1)
-        self.assertIn("(also: ponytail-review)", r[2]["findings"][0]["title"])
+        other = fd(line=12, severity="critical", title="other bug", fix="other fix", needs_decision=True)
+        r = merge([2, 3], {2: [fd(line=10)], 3: [other]})
+        (kept,) = r[2]["findings"]
+        self.assertEqual((kept["severity"], kept["needs_decision"]), ("critical", True))
+        text = w.format_finding(kept)
+        self.assertIn("also ponytail-review: other bug", text)
+        self.assertIn("fix: other fix", text)
         self.assertEqual(r[3]["findings"], [])
 
     def test_distant_lines_both_kept(self):

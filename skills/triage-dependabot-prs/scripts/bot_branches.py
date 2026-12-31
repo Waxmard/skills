@@ -47,6 +47,7 @@ BUILD_RE = re.compile(
 URL_RE = re.compile(r"https?://\S+")
 CONFLICT_RE = re.compile(r"CONFLICT \(([^)]+)\)")
 VERSION_RE = re.compile(r"\d+(?:\.\d+)*")
+SHA_RE = re.compile(r"[0-9a-f]{40}")
 REQ_FILE_RE = re.compile(r"requirements.*\.txt$")
 
 DEP_RES = [
@@ -100,6 +101,8 @@ def parse_dep_line(path: str, line: str) -> tuple[str, str] | None:
 def bump(old: str, new: str) -> str:
     if "sha256:" in old and "sha256:" in new and old.split("@")[0] == new.split("@")[0]:
         return "digest"
+    if SHA_RE.fullmatch(old) or SHA_RE.fullmatch(new):
+        return "unknown"
     mo, mn = VERSION_RE.search(old), VERSION_RE.search(new)
     if not mo or not mn:
         return "unknown"
@@ -151,7 +154,7 @@ def redundancy(changes: list[dict], head_texts: dict[str, str]) -> str | None:
     for c in real:
         text = head_texts.get(c["file"], "")
         in_head += c["name"] in text
-        satisfied += any(c["name"] in ln and c["new"] in ln for ln in text.splitlines())
+        satisfied += any(parse_dep_line(c["file"], ln) == (c["name"], c["new"]) for ln in text.splitlines())
     if satisfied == len(real):
         return "payload already in HEAD"
     if in_head == 0:
@@ -222,7 +225,8 @@ def branch_entry(top: str, b: str, notes: list[str]) -> dict:
         added += int(a) if a.isdigit() else 0
         deleted += int(d) if d.isdigit() else 0
     changes = dep_changes(
-        git("diff", "-U0", "--no-color", f"HEAD...{r}", "--", *manifest_specs(), cwd=top)
+        git("diff", "-U0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/",
+            f"HEAD...{r}", "--", *manifest_specs(), cwd=top)
     )
     head_texts = {}
     for f in {c["file"] for c in changes}:

@@ -41,7 +41,7 @@ LOCKFILES = (
     "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "uv.lock",
     "poetry.lock", "Cargo.lock", "go.sum", "Gemfile.lock",
 )
-LOCK_EXCLUDES = [f":!{n}" for n in ("*.lock", *LOCKFILES)]
+LOCK_EXCLUDES = [f":(exclude,glob)**/{n}" for n in ("*.lock", *LOCKFILES)]
 EXCLUDE_RE = re.compile(
     r"(^|/)(" + "|".join(map(re.escape, LOCKFILES)) + r")$"
     r"|\.lock$|(^|/)__snapshots__/|\.snap$"
@@ -485,6 +485,10 @@ def _near(a, b) -> bool:
         return False
 
 
+def severity_rank(sev: str) -> int:
+    return SEVERITIES.index(sev if sev in SEVERITIES else "important")
+
+
 def report_gap(task: dict, rep: dict) -> str | None:
     """Why a report does not cover its task, or None when it does."""
     read = rep.get("read")
@@ -550,10 +554,10 @@ def merge_findings(plan: dict, reports: dict[str, dict]) -> dict[int, dict]:
                 None,
             )
             if dup is not None:
-                also = dup.setdefault("_also", [])
-                if fd["skill"] != dup["skill"] and fd["skill"] not in also:
-                    also.append(fd["skill"])
-                    dup["title"] = f"{dup.get('title', '')} (also: {fd['skill']})"
+                dup.setdefault("_also", []).append(fd)
+                dup["severity"] = min(dup.get("severity", "important"), sev, key=severity_rank)
+                if fd.get("needs_decision"):
+                    dup["needs_decision"] = True
                 continue
             kept.append(fd)
             kept_all.append((n, fd))
@@ -572,6 +576,10 @@ def format_finding(fd: dict) -> str:
         lines.append(f"   why: {fd['why']}")
     if fd.get("fix"):
         lines.append(f"   fix: {fd['fix']}")
+    for other in fd.get("_also", []):
+        lines.append(f"   also {other['skill']}: {other.get('title', '')}")
+        if other.get("fix"):
+            lines.append(f"      fix: {other['fix']}")
     if fd.get("needs_decision"):
         lines.append("   DECISION")
     return "\n".join(lines)
