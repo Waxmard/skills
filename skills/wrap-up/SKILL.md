@@ -105,6 +105,11 @@ merges on whatever the earlier rows committed. `correct` runs after triage: it r
 4. Run `python3 -B "<skill-dir>/scripts/wrap_up.py" memo` before Gate F, so Gate F's fix commits
    land in row 2's next delta and get reviewed then. It refuses to write for an incomplete row 2.
 
+**Commit message (every commit stop in Gate A and Gate F).** Write it from the changes just made;
+run `git diff HEAD` only if they are no longer in context. Say what changed for the user, and never
+name the review that prompted it. Follow the repo's commit rules, and add a body when one subject
+can't cover the changes.
+
 **Gate F: fix findings row by row (always, after the tasks; never optional).** Do not ask "fix or
 continue": stopping to fix is the default for all of wrap-up. Do not print all findings or all
 decisions at once.
@@ -178,7 +183,7 @@ decisions at once.
       proof out of the table cell.
    5. **Stop and wait for the user to commit every time a row changes files.** Whenever
       `git status --short` differs from the pre-flight `baseline` (in `.git/wrap-up/run/plan.json`),
-      show `git status --short` and suggest the `commit:` subject from step 1, then **stop and
+      show `git status --short` and suggest a commit message (above), then **stop and
       wait for the user to commit**. End the message with the line
       "Reply `committed` to continue." on its own, without the quotes. Leave it out when the
       message also asks the user something else. Never carry straight on to the next row while changes are
@@ -219,7 +224,7 @@ Inline rows:
       or env vars show what is configured).
    2. **Stop and wait for the user to commit** the tooling-sync changes whenever `tooling-sync`
       modified the working tree (`git status --short` differs from `baseline`). Show
-      `git status --short` and suggest a commit subject (`chore: sync repo tooling with mw-kit`).
+      `git status --short` and suggest a commit message (above).
       End the message with the line "Reply `committed` to continue." on its own, without the
       quotes. Leave it out when the message also asks the user something else.
       Local sync state lives in `.git/tooling-sync.json` and never modifies the working tree,

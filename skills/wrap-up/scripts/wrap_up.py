@@ -61,13 +61,6 @@ INLINE_TIER = "inline · fast+"
 TIERS = {"fast", "strong"}
 MODES = {"default", "lean", "full"}
 SEVERITIES = ("critical", "important", "suggestion", "nit")
-COMMIT_SUBJECT = {
-    2: "fix: address pr-review-toolkit findings",
-    3: "fix: address ponytail-review findings",
-    4: "test: prune redundant test cases",
-    5: "fix: address interface-review findings",
-    6: "docs: trim redundant comments and docs",
-}
 MAX_FILES_ONE_TASK, MAX_LINES_ONE_TASK, MAX_FILES_SHARD, MAX_LINES_SHARD = 30, 1500, 15, 1500
 MAX_FILES_DOCS, MAX_LINES_DOCS = 50, 5000
 DOC_WINDOW, DOC_GROWTH, DOC_GROWTH_MIN, AGENTS_MAX = "90 days ago", 1.2, 10_000, 10_000
@@ -969,7 +962,6 @@ def cmd_findings(a: argparse.Namespace) -> int:
     print()
     for fd in r["findings"]:
         print(format_finding(fd))
-    print(f"\ncommit: {COMMIT_SUBJECT[a.row]}")
     return 0
 
 
