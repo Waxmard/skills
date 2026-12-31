@@ -61,7 +61,7 @@ now.
 | `plain-writing` | Writes short, plain, fact-checked prose and formats it for chat, Slack/Jira/PR comments, slides, status updates, and wiki docs. |
 | `post-pr-review` | Turns review findings into GitHub PR comments and posts only what you confirm. |
 | `pr-review-toolkit` | Reviews a PR or local branch through bug, error-handling, test, type, comment, and simplification lenses. |
-| `resolve-merge-conflicts` | Walks through conflicts one file at a time during a merge, rebase, or cherry-pick. |
+| `resolve-merge-conflicts` | Resolves conflicts during a merge, rebase, cherry-pick, or revert, and asks only when input is needed. |
 | `split-branch` | Splits a scope-crept branch into branches that merge in any order without conflicts. |
 | `test-audit` | Audits unit and integration tests in a branch or whole repo to prune tautologies, static-prose checks, cross-layer duplicates, and redundant cases. |
 | `ticket-draft` | Drafts a ticket title, description, and weight for Jira, GitHub, or Linear. |
@@ -80,17 +80,13 @@ reads it first.
 
 ## Companions
 
-`wrap-up` can use skills from other repos. It skips a missing one and prints its install line.
-
-| Companion | Used by |
-|---|---|
-| `ponytail-review` | `wrap-up` |
-| `ponytail-audit` | `wrap-up` (full mode) |
+`wrap-up` uses `ponytail-review`, and `ponytail-audit` in full mode. It skips
+a missing one and prints its install line.
 
 ```text
-/marketplace add DietrichGebert/ponytail                 # ponytail-review, ponytail-audit, omp
+/marketplace add DietrichGebert/ponytail                 # omp
 /marketplace install ponytail@ponytail
-/plugin marketplace add DietrichGebert/ponytail          # ponytail-review, ponytail-audit, Claude Code
+/plugin marketplace add DietrichGebert/ponytail          # Claude Code
 /plugin install ponytail@ponytail
 ```
 

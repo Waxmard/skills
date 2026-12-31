@@ -13,7 +13,7 @@ description: >
 
 Merge dep-bump branches into the **current branch** one at a time. The user's pattern: create a feature branch off the target (`dev`/`main`), drain bot branches into it, then merge it into target as one safer review. The feature branch must already exist and be checked out.
 
-Covers **Dependabot** on GitHub (`dependabot/*`). `scripts/bot_branches.py` looks at `dependabot/*` branches. No `gh` CLI required; the script runs pre-flight and discovery with `git`. The risk-read and post-merge-check steps detect the ecosystem from manifest files in the repo root.
+Covers **Dependabot** on GitHub (`dependabot/*`). The risk-read and post-merge-check steps detect the ecosystem from manifest files in the repo root.
 
 ## Harness notes
 
@@ -271,10 +271,8 @@ Do **not** push. Then **auto-advance**: move to the next non-redundant branch an
 - **`git merge --no-ff` requires explicit current authorization.** An authorized local merge can create its merge commit (including `git commit --no-edit` after a confident or user-accepted conflict resolution for that authorized merge); invoking this skill or classifying risk LOW is not authorization. No other `git commit` invocations.
 - **Never `git push`**, **never `git push --force`** — user pushes manually.
 - **Never `--no-verify`** on the merge — let pre-commit / commit-msg hooks run.
-- **Auto-apply confident conflict resolutions; gate ambiguous ones.** Always log the per-file resolution rationale and run step 5 post-merge checks against the regenerated lockfile. When a conflict involves competing major pins, incompatible peer constraints, lockfile regeneration failure, or ambiguous source/config overlap, leave it unstaged, show the diff, and wait for explicit acceptance.
 - **Never reset / discard without explicit confirmation** — even on a failed merge, ask before `git reset --hard`.
 - **Refuse on protected branches** (`main`, `master`, `dev`, `develop`, `release/*`, `staging`) unless user overrides.
-- **Bot rebase is automatic when applicable; acceptance is repair-aware.** Defer stale-branch conflicts without a choice prompt. For other branches, prefer a bounded complete upgrade over skipping an incomplete bot payload. Preserve required merge authorization and per-branch MEDIUM/HIGH gates; never batch those approvals or lower risk without evidence.
 
 ## Common pitfalls (ecosystem-agnostic unless noted)
 

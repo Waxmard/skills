@@ -243,7 +243,6 @@ State:
 - **Never run `git reset --hard`** — discards uncommitted work.
 - **Never run `git checkout --ours/--theirs` when the other side has non-conflicting changes in that file** — whole-file checkout discards auto-merged lines outside conflict markers. Verify the other side has no changes outside the conflicted hunks (or that the file is a lockfile/generated file being regenerated), and ask for confirmation whenever the winning side is ambiguous.
 - **Never `--no-verify`** anywhere.
-- **Auto-apply confident resolutions and clean stop continuations; gate only when user input is needed** — when every hunk in a file has an unambiguous resolution and per-file verification passes, apply the edit, log the one-line rationale per hunk, `git add <file>`, and advance without prompting; once every file in a stop is resolved cleanly (and `--no-continue` is not set), run `--continue`. Stop and ask the user only on genuine ambiguity (competing semantic choices, incompatible dependency constraints, unclear delete-vs-modify intent), an unverified semantic merge (missing check tool), a check or hook failure that doesn't self-correct, an empty commit, unstaged tracked edits on an already-staged stop, or a non-conflict pause.
 - **Stop if the operation context disappears mid-flow** — if `MERGE_HEAD` (or equivalent sentinel) vanishes unexpectedly between files before the skill runs `--continue`, the user finalized externally. Stop and report.
 
 ## Common pitfalls
@@ -252,9 +251,6 @@ State:
 - **Submodule conflicts** (`git status` shows the submodule path as `UU` with a commit-hash conflict): the resolution is a `git submodule update` to the chosen commit, not a marker edit. Flag and hand to the user.
 - **Whitespace-only conflicts caused by line-ending differences**: if both sides "differ" but `git diff --ignore-cr-at-eol --ignore-space-at-eol` shows no diff, the conflict is line-ending churn. Take either side. Investigate `.gitattributes` afterwards — the repo is missing a normalization rule.
 - **Conflicts in deleted files** (`AU` / `UA` / `DU` / `UD`): the diff tool shows hunks only for the side that still has the file. Decide explicitly: keep deleted (`git rm <file>`) or keep added (`git add <file>` after taking the surviving side's content). Don't leave in the limbo state.
-- **Re-conflict on `--continue` during rebase**: rebases can re-conflict on subsequent commits. When `--continue` hits another conflict, the skill loops automatically back to `## Pre-flight` and re-derives `ours`/`theirs` on every stop (critical when `--rebase-merges` mixes `pick` and `merge` stops).
-- **Empty commit on `--continue`**: when a replayed commit's changes are already upstream, `--continue` exits non-zero suggesting `--skip`. Never auto-skip — stop and ask the user whether to drop the commit.
-- **Interactive editor hang on `--continue`**: always prefix `--continue` with `GIT_EDITOR=true` so git accepts the prepared commit message without blocking on an interactive editor.
 
 ## Retro
 

@@ -28,7 +28,7 @@ Before step 1, check the prerequisites:
 ```bash
 command -v git >/dev/null || echo "missing: git"
 ```
-Missing git: stop. For a PR source, step 2 needs `gh` installed and logged in (`gh auth status`); if it isn't, use the Local Branch diff source and say once that the PR diff was skipped and why.
+Missing git: stop. For a PR source, step 3 needs `gh` installed and logged in (`gh auth status`); if it isn't, use the Local Branch diff source and say once that the PR diff was skipped and why.
 
 1. Confirm repo: `git rev-parse --git-dir`
 2. Resolve the mode. Take it from the invocation args or the caller's instructions (`mode: <x>`): `lean`, `default`, or `full`. None given: `default`. Remove the mode word before reading the other args.

@@ -358,9 +358,7 @@ Setting a reviewer sends notifications, so the resolved list belongs in the chec
 
 ### Merge order
 
-There should not be one. The pairwise check in phase 2 is what replaced it: a split whose branches merge in any order needs no coordination, and **wanting a merge dependency is the signal that two branches should have been fused.** Go back and fuse them rather than encoding an order on the forge — a dependency orders merges but does not resolve conflicts, so it buys a blocked PR and still leaves someone a conflict.
-
-The stacked exception is the only order this skill produces. State it in both descriptions, link parent from child, and leave it at that; GitHub has no native PR dependency feature, and a two-PR order does not need machinery.
+Order exists only for a stacked exception: state it in both descriptions and link parent from child.
 
 ### Breadcrumb comment on the original PR
 
@@ -401,15 +399,8 @@ End every run with this block. It is the only record the user gets of what the s
 
 ## Guardrails
 
-- Read-only until the plan is approved. No branch, tag, or commit on a real ref in phase 1 — the trial cherry-picks and the pairwise merge candidates live in a scratch worktree that is always removed, and `git merge-tree` writes only loose objects, no refs.
-- Every branch targets the base and merges in any order, unless a stacked exception was named in the plan and approved. Do not introduce a stack, or accept a known conflict between siblings, during execution.
 - Never delete, reset, or force-push the original branch. Never `git push --force` anything, ever, without a separate explicit request.
 - Never `git rebase -i` to do the split — non-interactive in this environment, and cherry-pick onto fresh branches is both safer and reversible.
-- Always clean up scratch worktrees, including on the error path.
-- If the union check fails, say so plainly with the diff. A split that silently drops a hunk is worse than no split.
-- Never open a PR for a branch whose verification failed, and never close the original PR.
-- Never push or create a PR without passing the phase 3 checkpoint, even when a harness pre-approves those commands. A pre-approved command is not an authorized one.
-- If analysis and reality disagree (a pair the plan called clean conflicts in phase 2), stop and re-plan. Do not force the plan, and do not ship the conflict as a caveat.
 
 ## Harness notes
 

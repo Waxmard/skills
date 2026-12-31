@@ -258,12 +258,6 @@ Inline rows:
 
 - **Never push.** The user commits Gate A and Gate F changes. During dependency triage, a
   merge commit is allowed only when the user's current message explicitly authorizes that merge.
-- **Stop and fix is always the default:** fix any problem a phase surfaces before the next phase, either inline or by pausing wrap-up for a plan-mode handoff when the accepted work crosses the large-effort bar.
-- **Stop for a commit after every phase that changes files.** Gate A and every Gate F row that
-  modifies the working tree must stop, show `git status --short` + a suggested commit message,
-  and wait for the user to commit before the next phase starts.
-- **Never dump multiple review reports or cross-phase decisions in one turn.** Present and resolve
-  rows 2–6 one report at a time in row order.
 - **Don't duplicate the underlying skills** (`ROW_SKILL` in `scripts/wrap_up.py`). If their
   behavior needs changing, edit that skill — not this wrapper.
 - **Every skill can still run alone.** This is only the convenience path; it adds no

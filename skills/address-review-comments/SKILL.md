@@ -80,7 +80,7 @@ For each comment build a record:
 
 Number them 1..N in the order returned. Output the list to the user before judging, so they see the scope.
 
-**Silent drop.** Only in-scope (post-filter) discussions exist for the rest of this run. Do NOT mention, count, or acknowledge anything the filter removed — no "skipping N resolved threads," no "ignoring the author's own notes," no tally of what was dropped. The user considers that noise. If the filter leaves zero discussions, say only that there are none to review.
+**Silent drop.** Only in-scope (post-filter) discussions exist for the rest of this run. Do NOT mention, count, or acknowledge anything the filter removed — no "skipping N answered threads," no "ignoring the author's own notes," no tally of what was dropped. The user considers that noise. If the filter leaves zero discussions, say only that there are none to review.
 
 ## Per-comment verdict loop
 
@@ -255,12 +255,7 @@ If the user explicitly asked to post (e.g. "post it", "post the replies"), use *
 ## Hard rules
 
 - **Read-only unless the user picks Draft and post** in Respond, and then post only replies confirmed in that same turn. Never `gh pr review` or any other write API.
-- **Never resolve threads** — that's a write op too.
-- **The verdict run never edits files.** Even if you agree with the fix. Edit only after the user asks to address the fix list.
-- **Never `git push`** or commit.
 - **No author bias.** Judge claude / review-bot / copilot / human comments by the same standard. State disagreement plainly.
-- **Cite the live code, not the comment's diff snippet.** Snippets go stale after force-pushes.
-- **No noise about dropped threads.** Filtered-out discussions (resolved, system, author's own, bot review surfaces) are invisible — never mention or count them.
 - **Stay inside the repo; load no other skills.** Judge each comment strictly from the repo's tracked files and git history. Never load unrelated skills (`tooling-sync`, audit skills, etc.) or read external playbooks, caches, or untracked dotfiles to justify a verdict; reviewers and CI only see the repo itself.
 
 ## Common pitfalls
@@ -269,7 +264,6 @@ If the user explicitly asked to post (e.g. "post it", "post the replies"), use *
 - **Suggestion blocks**: GitHub `suggestion` blocks (\`\`\`suggestion ... \`\`\`) are concrete diffs. Read them carefully; they're often more precise than prose comments and easier to verdict.
 - **Bot summary comments**: many AI reviewers (coderabbit, claude) post one big "summary" review-level comment listing N findings as a bulleted list. Don't treat it as one comment — split each bullet into its own verdict line. Number them `5a`, `5b`, `5c` under the parent index. Skip bullets where the reviewer asks for nothing (a confirmation, "no behavior change"): no verdict, no reply, no mention.
 - **Threaded replies**: `in_reply_to_id` chains replies. Don't re-verdict each reply — judge the root comment, note if a reply changed the ask.
-- **Cross-repo PRs (forks)**: anchored file paths are relative to the fork's branch, which is what's checked out locally. No special handling needed, but be aware if reading fails.
 
 ## Harness notes
 

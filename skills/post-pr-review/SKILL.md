@@ -139,7 +139,6 @@ A table of what was posted (# / target / labels / gist), the threads reopened, a
 
 ## Common pitfalls
 
-- **Stale author replies**: replies often answer the previous round ("all callers updated") instead of the new point. Verify against code, not the reply.
 - **Bot "looks good"** summaries are not verification.
 - **Throwaway repros** go in a `git worktree add /tmp/<name> <sha>` checkout with `uv sync`. Remove it afterwards with `git worktree remove --force`.
 
