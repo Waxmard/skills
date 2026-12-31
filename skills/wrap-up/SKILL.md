@@ -153,7 +153,8 @@ decisions at once.
       these in the question itself, in plain words (say what a code name does the first time it
       appears):
       - **What happens now:** the behavior a user or caller sees today, with the reviewer's
-        concrete example when it gave one.
+        concrete example when it gave one. For a security finding, also say who could trigger it,
+        what has to go right for them, and the worst realistic loss in the user's own repos.
       - **Why this needs your call:** what the possible fixes disagree on (behavior, user-facing
         copy, deleted tests, or doubt that the finding is real).
       - **Each option:** what changes, and what it costs or also affects (side effects, lost
