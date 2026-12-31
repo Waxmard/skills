@@ -76,9 +76,9 @@ Use the printed `MW_KIT` path for every later playbook read.
 
 The plan JSON:
 
-- `preflight` — `{ok, repo}`; on failure `{ok:false, error}` (not a git repo / manifest missing).
+- `preflight` — `{ok, repo}`; on failure `{ok:false, error}` (not a git repo).
 - `structure` — `{verdict: single_project|multi_component|ambiguous, ambiguous, manifests, root_orchestrator, component_dirs}`. `component_dirs` are the project roots found under the repo root; nested `targets`/`detect` are anchored there.
-- `state` — incremental-sync memory (see below): `{present, file, playbook_commit_now, playbook_commit_at_last_sync, last_sync, playbook_unchanged, settled_tools, stale_tools, new_tools, orphaned_tools, all_settled}`. Each `in_scope` row also carries a `state` block: `{decision, decided_at_commit, page_changed_since_decision, settled, reason?}`.
+- `state` — incremental-sync memory (see below): `{present, file, playbook_commit_now, playbook_commit_at_last_sync, last_sync, settled_tools, stale_tools, new_tools, orphaned_tools, all_settled}`. Each `in_scope` row also carries a `state` block: `{decision, decided_at_commit, page_changed_since_decision, settled, reason?}`.
 - `in_scope` — one row per relevant page: `{tool, page, scope, tier, adopt_when, targets, targets_present, targets_missing, matched_detect, state}`. `targets_present` holds **resolved repo-relative paths** (root-first, component-prefixed in a monorepo, e.g. `fastapi/pyproject.toml`) while `targets_missing` holds the page's raw target strings; read the `targets_present` paths directly and never re-derive them from `targets`. `adopt_when` is the page's statement of which repos need the tool: a condition to check against the repo facts below, `always`, or `null` when the page's `detect` already implies the need.
 - `skipped` — `{tool, page, reason}` (`no detect match` / `single-project`).
 - `needs_ask` — questions the script refused to guess (`ambiguous structure`).
@@ -86,7 +86,7 @@ The plan JSON:
 
 ### Incremental sync (`.git/tooling-sync.json`)
 
-The consumer repo keeps local-only sync state at `state.file` (`.git/tooling-sync.json`, resolved via `git rev-parse --git-common-dir` so worktrees share it and it is never committed), recording each tool's last decision and the mw-kit commit the page was at when it was made. If a legacy root `.tooling-sync.json` exists, `scope.py` falls back to reading it once so prior decisions carry forward. The resolver checks per tool whether that page has changed since, so a settled decision isn't re-litigated every run. **Read it off the plan; don't compute it.**
+The consumer repo keeps local-only sync state at `state.file` (`.git/tooling-sync.json`, resolved via `git rev-parse --git-common-dir` so worktrees share it and it is never committed), recording each tool's last decision and the mw-kit commit the page was at when it was made. The resolver checks per tool whether that page has changed since, so a settled decision isn't re-litigated every run. **Read it off the plan; don't compute it.**
 
 - A row with `state.settled: true` means the prior decision (`synced` / `declined` / `override`) still holds *and the governing page hasn't changed*. **Skip its compare** (Step 2) and fold it into a collapsed "settled" line.
 - A row with `state.settled: false` is **live**: either new (`decision: "new"`), or its page changed since the decision (`page_changed_since_decision: true`). Compare these normally.
@@ -96,7 +96,7 @@ The consumer repo keeps local-only sync state at `state.file` (`.git/tooling-syn
 
 Then:
 
-1. **`preflight.ok` false** → stop and surface `preflight.error`. (Manifest-missing means check the path / `$MW_KIT`.)
+1. **`preflight.ok` false** → stop and surface `preflight.error`.
 2. **`needs_ask` non-empty** → ask each question, then **re-run the script with the answer as an override** so the plan stays deterministic — don't hand-patch it:
    - structure → `--structure single_project|multi_component`
    For the ambiguous-structure case, a nested single component is a strong monorepo signal — present it that way. When the answer is monorepo, also consult an existing **sibling component or org reference repo** for the concrete shape (CI include structure, image-tag flow) — the playbook block is canonical, the sibling shows the wired-up reality.
@@ -186,7 +186,7 @@ After applying all chosen items, give a single post-apply summary listing the mo
 
 ## Step 6 — Record decisions (`.git/tooling-sync.json`)
 
-After the user has decided everything (applied, declined, or report-only), write the local sync state file at `state.file` from the Step 1 plan (`.git/tooling-sync.json`) so the next run skips what's settled. Never write it in the working tree: it is strictly local-only, never committed, and never triggers a commit gate. If `scope.py`'s `warnings` reports a legacy root `.tooling-sync.json`, relay that warning to the user (untrack with `git rm .tooling-sync.json` if tracked, or delete if untracked) rather than deleting a tracked file unasked.
+After the user has decided everything (applied, declined, or report-only), write the local sync state file at `state.file` from the Step 1 plan (`.git/tooling-sync.json`) so the next run skips what's settled. Never write it in the working tree: it is strictly local-only, never committed, and never triggers a commit gate.
 
 Record decisions automatically after the user decides, including report-only runs; do not ask for separate permission to write the state file.
 
