@@ -9,7 +9,7 @@ description: >
   "respond to threads", "post replies", or /address-review-comments.
 ---
 
-Pull every review comment on the current branch's open PR, judge each against the live code, and present an action-grouped summary (questions, decisions, draft replies for threads keeping code as-is, and a one-line fix list for agreed changes).
+Pull every review comment on the current branch's open PR, judge each against the live code, and present an action-grouped summary (questions, decisions, draft replies for threads not fully answered by the push, and a one-line fix list for agreed changes).
 
 The verdict run posts nothing, resolves nothing and edits nothing; replies are posted only through **Respond → Draft and post**.
 
@@ -88,7 +88,7 @@ Each comment is judged independently by reading the live code — there is no sh
 
 **Dispatch rule:**
 - **< 4 in-scope comments**, or all comments in one group: judge them inline yourself, in order.
-- **Otherwise**, split bot summary comments into sub-bullets (`5a`, `5b`, …) first, then group by `path`: a sub-bullet joins the group of the file it cites, and all unanchored comments form one group. Split any group over 6 comments into chunks of 6. Spawn one subagent per group in one batch (see Harness notes), on a mid-tier model where the harness lets you choose. Each runs steps 1 to 3 for every comment in its group, reading each file once, and returns **only** its verdict entries in comment order: verdict, 3–5 word topic tag, and either a one-clause fix summary (`agree`), recommendation + tradeoff (`defer`/`needs-info`), or plain-prose draft reply (`disagree`/`stale`/`answer`/pushed-back half of `partial`), using plain backticked `` `file:line` `` references. Collect the entries, group and order them per step 3, then do the tally (step 4) yourself.
+- **Otherwise**, split bot summary comments into sub-bullets (`5a`, `5b`, …) first, then group by `path`: a sub-bullet joins the group of the file it cites, and all unanchored comments form one group. Split any group over 6 comments into chunks of 6. Spawn one subagent per group in one batch (see Harness notes), on a mid-tier model where the harness lets you choose. Each runs steps 1 to 3 for every comment in its group, reading each file once, and returns **only** its verdict entries in comment order: verdict, 3–5 word topic tag, and either a one-clause fix summary (`agree`), recommendation + tradeoff (`defer`/`needs-info`), or plain-prose draft reply (`disagree`/`stale`/`answer`/pushed-back half of `fix-differently`), using plain backticked `` `file:line` `` references. Collect the entries, group and order them per step 3, then do the tally (step 4) yourself.
 
 Each subagent's prompt must include: its group's comment records (author, path, line, body), the repo root, `head_sha`, `base_sha`, the verdict criteria + output format below (including the reply-voice rule: a subagent writing in verdict voice costs a rewrite of every entry), the Reply style block verbatim, and the read-only rule verbatim (no writes, no edits, no thread/approve ops, no loading other skills or reading outside the repo except read-only session tools for **Impact before agree**; it only reads tracked repo files, runs read-only `git show` / `git diff` to inspect code at `head_sha` or `base_sha`, uses available read-only session tools for external-state checks, and returns its entries). When `headRefName` differs from `HEAD`, also include it and the `git show <head_sha>:<path>` read-first rule from step 1. Subagents need file-read access plus that read-only git access.
 
@@ -109,7 +109,7 @@ Pick one verdict per comment:
 |---|---|
 | **agree** | Comment correctly identifies a real bug, smell, or improvement, and the suggested fix (if any) is sound. |
 | **disagree** | Comment is wrong (misreads code, asserts false bug) OR requested fix is already implemented in current HEAD. |
-| **partial** | Comment identifies a real issue but the suggested fix is wrong / over-scoped / under-scoped. Or: half the points land, half don't. |
+| **fix-differently** | Comment identifies a real issue, but the fix differs from what the reviewer suggested (wrong, over-scoped, or under-scoped — or only part of a multi-point comment lands). |
 | **stale** | Comment refers to code that no longer exists at the cited location (newer commits removed/changed it). |
 | **defer** | Comment is a stylistic / preference call with no objective right answer — flag for the user to decide. |
 | **needs-info** | Can't judge without info outside the diff (runtime behavior, external system state, user intent). Say what's missing. |
@@ -125,12 +125,12 @@ Group verdicts by the action needed, in this order (omit any empty group's headi
 
 1. `### Questions` — `answer` verdicts
 2. `### Needs decision` — `defer` and `needs-info` verdicts
-3. `### Will reply (keeping code as-is)` — `disagree`, `stale`, and the pushed-back half of `partial`
-4. `### Fix list` — `agree` verdicts and the agreed half of `partial`
+3. `### Will reply` — `disagree`, `stale`, and the pushed-back half of `fix-differently`
+4. `### Fix list` — `agree` verdicts and the agreed half of `fix-differently`
 
 Render as plain markdown — no fenced markdown blocks, no pinned blob URLs, and no comment URL lines.
 
-- **`### Questions`** and **`### Will reply (keeping code as-is)`**:
+- **`### Questions`** and **`### Will reply`**:
 
   ```
   - **N. <verdict>** — `<file>:<line>` · <3–5 word topic> (@<author>)
@@ -154,9 +154,9 @@ Render as plain markdown — no fenced markdown blocks, no pinned blob URLs, and
   - **N. <verdict>** — `<file>:<line>` — <change, one clause>
   ```
 
-  For non-anchored comments, omit `` `<file>:<line>` — `` (emit ``- **N. <verdict>** — <change, one clause>``). For `partial`, list the agreed change (`partial`) under `### Fix list` and the pushed-back reply (`partial`) under `### Will reply (keeping code as-is)` with the same comment number `N`. Do not draft a reply for `agree` verdicts (the push answers them).
+  For non-anchored comments, omit `` `<file>:<line>` — `` (emit ``- **N. <verdict>** — <change, one clause>``). For `fix-differently`, list the agreed change (`fix-differently`) under `### Fix list` and the pushed-back reply (`fix-differently`) under `### Will reply` with the same comment number `N`. Do not draft a reply for `agree` verdicts (the push answers them).
 
-**Write replies in the user's voice (`Questions` and `Will reply` only).** The header line is scaffolding for the user; the prose beneath it must stand alone as something they can post straight onto the thread as a response to that reviewer. Address the reviewer in the user's voice ("It is logged — …" / "That part lands, but …"), not the user in yours ("the bot misreads …" / "comment is wrong about …"). No verdict word inside the prose, no third-person reference to "the comment." Stay honest to the verdict — a `disagree` pushes back, a `partial` concedes the half that lands while pushing back on the rest. (`Needs decision` addresses the user with a recommendation, and `Fix list` is a one-clause action item.)
+**Write replies in the user's voice (`Questions` and `Will reply` only).** The header line is scaffolding for the user; the prose beneath it must stand alone as something they can post straight onto the thread as a response to that reviewer. Address the reviewer in the user's voice ("It is logged — …" / "That part lands, but …"), not the user in yours ("the bot misreads …" / "comment is wrong about …"). No verdict word inside the prose, no third-person reference to "the comment." Stay honest to the verdict — a `disagree` pushes back, a `fix-differently` concedes the part that lands while explaining why the rest differs. (`Needs decision` addresses the user with a recommendation, and `Fix list` is a one-clause action item.)
 
 **Reply style (Stage 1)**
 
@@ -175,31 +175,31 @@ Example:
 - **2. defer** — `_pr_render.py:64` · helper naming convention (@jdoe)
   Renaming `_parse_sections` to `_split_sections` is purely stylistic and both names match the existing `_parse_*` helpers in this module. **Recommendation:** Keep `_parse_sections` to stay consistent with `_parse_header` at `_pr_render.py:18`.
 
-### Will reply (keeping code as-is)
+### Will reply
 
 - **3. disagree** — `_pr_render.py:94` · duplicate H3 heading collapse (@review-bot)
   Duplicate `### Heading` collapse is already handled by the set-based diff at `_pr_render.py:80-86` — the set drops dup lines within a section before this runs. Real-world PR bodies don't carry duplicate H3s anyway.
-- **5. partial** — `_pr_render.py:38` · magic number in window bound (@jdoe)
+- **5. fix-differently** — `_pr_render.py:38` · magic number in window bound (@jdoe)
   Replacing `n=9999` with `n=sys.maxsize`, though `max(len(a), len(b))` at `_pr_render.py:38` still bounds the window so a single-pass rewrite isn't needed here.
 
 ### Fix list
 
 - **4. agree** — `_pr_render.py:112` — move `existing == updated` short-circuit before `_parse_sections` and emit a stderr hint on empty input
-- **5. partial** — `_pr_render.py:38` — replace `n=9999` with `n=sys.maxsize`
+- **5. fix-differently** — `_pr_render.py:38` — replace `n=9999` with `n=sys.maxsize`
 ```
 
 ### 4. Tally at the end
 
 ```
 ---
-Summary: N comments — agree X / disagree Y / partial Z / stale A / defer B / needs-info C / answer D
+Summary: N comments — agree X / disagree Y / fix-differently Z / stale A / defer B / needs-info C / answer D
 ```
 
 Then run **Respond → Stage 1**.
 
 ## Respond: fix, discuss, then reply
 
-The push answers every fixed thread, so fixed threads get no reply. Replies go only to threads that keep the code as is, and only after the user has pushed the fixes.
+The push answers every agreed thread, so `agree` threads get no reply. Replies go only to threads not fully answered by the push, and only after the user has pushed the fixes.
 
 ### Stage 1: Fix and discuss
 
@@ -214,7 +214,7 @@ Runs right after the tally.
 Run after the user has committed and pushed the fixes, or right away when the fix list is empty.
 
 1. **Pushed check.** Re-run pre-flight step 4. By default, `git status --short` must be clean and `git rev-parse HEAD` must equal the new `head_sha` (if not, tell the user to push first and stop). When `headRefName` differs from `HEAD`, follow any sync check defined in the repo's `AGENTS.md` (for example, verifying a CI-promoted branch matches `HEAD`).
-2. **Scope.** Reply only to threads that keep the code as is: `disagree`, `stale`, `answer`, and the pushed-back half of a `partial`. Re-fetch comments with the Skip list filter, which drops threads the user already answered. Skip any thread the user says they're declining.
+2. **Scope.** Reply only to threads not fully answered by the push: `disagree`, `stale`, `answer`, and the pushed-back half of a `fix-differently`. Re-fetch comments with the Skip list filter, which drops threads the user already answered. Skip any thread the user says they're declining.
 3. **Content.** Start from the Stage 1 plain-prose draft (or the text settled during Stage 1 discussion) and materialize pinned links before posting:
    - Expand every `` `file:a-b` `` / `` `file:a` `` reference (and any referenced symbol definition you can locate) into `[<file>:<a>-<b>](<blob_base>/blob/<head_sha>/<path>#L<a>-L<b>)` (or `#L<a>` for a single line). Link text stays unformatted (`[<file>:<a>-<b>](…)`, not ``[`<file>`](…)``); inline directly after the phrase it supports, never wrapped in parentheses.
    - Removed code (e.g., in a `stale` reply): pin to `base_sha` instead.
